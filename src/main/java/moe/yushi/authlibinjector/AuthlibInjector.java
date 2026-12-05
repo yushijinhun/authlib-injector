@@ -32,6 +32,7 @@ import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.lang.instrument.Instrumentation;
 import java.net.HttpURLConnection;
+import java.net.URI;
 import java.net.URL;
 import java.nio.file.Paths;
 import java.util.ArrayList;
@@ -44,6 +45,7 @@ import java.util.Set;
 import java.util.stream.Stream;
 import moe.yushi.authlibinjector.httpd.AntiFeaturesFilter;
 import moe.yushi.authlibinjector.httpd.DefaultURLRedirector;
+import moe.yushi.authlibinjector.httpd.DiscoveryFilter;
 import moe.yushi.authlibinjector.httpd.LegacySkinAPIFilter;
 import moe.yushi.authlibinjector.httpd.ProfileKeyFilter;
 import moe.yushi.authlibinjector.httpd.PublickeysFilter;
@@ -202,9 +204,17 @@ public final class AuthlibInjector {
 	}
 
 	private static void warnIfHttp(String url) {
-		if (url.toLowerCase().startsWith("http://")) {
-			log(WARNING, "You are using HTTP protocol, which is INSECURE! Please switch to HTTPS if possible.");
+		URI uri = URI.create(url);
+		if (!"http".equalsIgnoreCase(uri.getScheme())) {
+			return;
 		}
+
+		String host = uri.getHost();
+		if ("localhost".equalsIgnoreCase(host) || "127.0.0.1".equals(host) || "[::1]".equals(host)) {
+			return;
+		}
+
+		log(WARNING, "You are using HTTP protocol, which is INSECURE! Please switch to HTTPS if possible.");
 	}
 
 	private static String addHttpsIfMissing(String url) {
@@ -261,6 +271,8 @@ public final class AuthlibInjector {
 
 		filters.add(new PublickeysFilter());
 
+		filters.add(new DiscoveryFilter());
+
 		return filters;
 	}
 
@@ -294,6 +306,9 @@ public final class AuthlibInjector {
 
 		transformer.units.add(new SkinWhitelistTransformUnit());
 		SkinWhitelistTransformUnit.getWhitelistedDomains().addAll(config.getSkinDomains());
+		if (SkinWhitelistTransformUnit.getWhitelistedDomains().stream().anyMatch(p -> p.matches("\\*+"))) {
+			log(INFO, "Texture domain whitelist is disabled (skinDomains wildcard)");
+		}
 
 		transformer.units.add(new YggdrasilKeyTransformUnit());
 		config.getDecodedPublickey().ifPresent(YggdrasilKeyTransformUnit.PUBLIC_KEYS::add);
