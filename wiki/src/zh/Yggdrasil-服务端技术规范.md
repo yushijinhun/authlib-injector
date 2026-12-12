@@ -228,7 +228,7 @@ https://yggdrasil.example.com/textures/e051c27e803ba15de78a1d1e83491411dffb6d7fd
 令牌有以下三种状态：
 
  * **有效**
-   * 处于该状态的令牌可以进行各项操作，如[进服验证](#会话部分)、[刷新](#刷新)。
+   * 处于该状态的令牌可以进行各项操作，如[进服验证](#会话服务器)、[刷新](#刷新)。
    * 新颁发的令牌（即通过[登录](#登录)、[刷新](#刷新)颁发的令牌）处于该状态。
  * **暂时失效**
    * 处于该状态的令牌除了进行[刷新操作](#刷新)外，无权进行任何操作。
@@ -259,10 +259,12 @@ Mojang 之所以这么做，可能是为了防止用户多地同时登录（仅�
 
 ## Yggdrasil API
 
-### 用户部分
+### 认证服务器
+
+`<service-base>` 由 [`serverRoutes`](#路由发现) 中 `authserver.mojang.com` 的条目确定，缺少有效条目时回退到 [`<ALI>`](#api-地址指示ali)`/authserver`。
 
 #### 登录
-`POST /authserver/authenticate`
+`POST <service-base>/authenticate`
 
 使用密码进行身份验证，并分配一个新的令牌。
 
@@ -314,7 +316,7 @@ Mojang 之所以这么做，可能是为了防止用户多地同时登录（仅�
 这种情况下，如果用户拥有多个角色，那么他可以省去选择角色的操作。考虑到某些程序不支持多角色（例如 Geyser），还可以通过上述方法绕过角色选择。
 
 #### 刷新
-`POST /authserver/refresh`
+`POST <service-base>/refresh`
 
 吊销原令牌，并颁发一个新的令牌。
 
@@ -353,7 +355,7 @@ Mojang 之所以这么做，可能是为了防止用户多地同时登录（仅�
 ```
 
 #### 验证令牌
-`POST /authserver/validate`
+`POST <service-base>/validate`
 
 检验令牌是否有效。
 
@@ -370,7 +372,7 @@ Mojang 之所以这么做，可能是为了防止用户多地同时登录（仅�
 若令牌有效，服务端应返回 HTTP 状态 `204 No Content`，否则作为令牌无效的异常情况处理。
 
 #### 吊销令牌
-`POST /authserver/invalidate`
+`POST <service-base>/invalidate`
 
 吊销给定令牌。
 
@@ -387,7 +389,7 @@ Mojang 之所以这么做，可能是为了防止用户多地同时登录（仅�
 无论操作是否成功，服务端应返回 HTTP 状态 `204 No Content`。
 
 #### 登出
-`POST /authserver/signout`
+`POST <service-base>/signout`
 
 吊销用户的所有令牌。
 
@@ -403,19 +405,22 @@ Mojang 之所以这么做，可能是为了防止用户多地同时登录（仅�
 
 **安全提示：** 该 API 也可用于判断密码的正确性，因此应受到和登录 API 一样的速率限制。
 
-### 会话部分
+### 会话服务器
+
+`<service-base>` 由 [`serverRoutes`](#路由发现) 中 `sessionserver.mojang.com` 的条目确定，缺少有效条目时回退到 [`<ALI>`](#api-地址指示ali)`/sessionserver`。
+
 ![Minecraft 玩家进服原理](mc入服原理.svg?sanitize=true)
 
 > 上图使用 draw.io 绘制，源文件见 [mc入服原理.drawio](mc入服原理.drawio)。
 
-该部分用于角色进入服务器时的验证。主要流程如下：
+角色进入服务器时，会话验证的流程如下：
 
  1. **Minecraft 服务端**和 **Minecraft 客户端**共同生成一段字符串（`serverId`），其可以被认为是随机的
  2. **Minecraft 客户端**将 `serverId` 及令牌发送给 **Yggdrasil 服务端**（要求令牌有效）
  3. **Minecraft 服务端**请求 **Yggdrasil 服务端**检查客户端会话的有效性，即客户端是否成功进行第 2 步
 
 #### 客户端进入服务器
-`POST /sessionserver/session/minecraft/join`
+`POST <service-base>/session/minecraft/join`
 
 记录服务端发送给客户端的 `serverId`，以备服务端检查。
 
@@ -442,7 +447,7 @@ Mojang 之所以这么做，可能是为了防止用户多地同时登录（仅�
 若操作成功，服务端应返回 HTTP 状态 `204 No Content`。
 
 #### 服务端验证客户端
-`GET /sessionserver/session/minecraft/hasJoined?username={username}&serverId={serverId}&ip={ip}`
+`GET <service-base>/session/minecraft/hasJoined?username={username}&serverId={serverId}&ip={ip}`
 
 检查客户端会话的有效性，即数据库中是否存在该 `serverId` 的记录，且信息正确。
 
@@ -465,11 +470,8 @@ Mojang 之所以这么做，可能是为了防止用户多地同时登录（仅�
 
 若操作失败，服务端应返回 HTTP 状态 `204 No Content`。
 
-### 角色部分
-该部分用于角色信息的查询。
-
 #### 查询角色属性
-`GET /sessionserver/session/minecraft/profile/{uuid}?unsigned={unsigned}`
+`GET <service-base>/session/minecraft/profile/{uuid}?unsigned={unsigned}`
 
 查询指定角色的完整信息（包含角色属性）。
 
@@ -489,8 +491,12 @@ Mojang 之所以这么做，可能是为了防止用户多地同时登录（仅�
 
 若角色不存在，服务端应返回 HTTP 状态 `204 No Content`。
 
+### 账户服务器
+
+`<service-base>` 由 [`serverRoutes`](#路由发现) 中 `api.mojang.com` 的条目确定，缺少有效条目时回退到 [`<ALI>`](#api-地址指示ali)`/api`。
+
 #### 按名称批量查询角色
-`POST /api/profiles/minecraft`
+`POST <service-base>/profiles/minecraft`
 
 批量查询角色名称所对应的角色。
 
@@ -516,10 +522,10 @@ Mojang 之所以这么做，可能是为了防止用户多地同时登录（仅�
 
 **安全提示：** 为防止 CC 攻击，需要为单次查询的角色数目设置最大值，该值至少为 2。
 
-### 材质上传
+#### 材质上传
 ```
-PUT /api/user/profile/{uuid}/{textureType}
-DELETE /api/user/profile/{uuid}/{textureType}
+PUT <service-base>/user/profile/{uuid}/{textureType}
+DELETE <service-base>/user/profile/{uuid}/{textureType}
 ```
 
 设置或清除指定角色的材质。
@@ -539,7 +545,7 @@ DELETE /api/user/profile/{uuid}/{textureType}
 
 下面分别介绍 PUT 和 DELETE 这两个 HTTP 方法的用法：
 
-#### PUT 上传材质
+##### PUT 上传材质
 请求的 `Content-Type` 为 `multipart/form-data`，请求载荷由以下部分组成：
 
 |名称（name）|内容|
@@ -549,20 +555,48 @@ DELETE /api/user/profile/{uuid}/{textureType}
 
 如果操作成功，则返回 `204 No Content`。
 
-#### DELETE 清除材质
+##### DELETE 清除材质
 清除材质后，该类型的材质将恢复为默认。
+
+### Minecraft 服务
+
+`<service-base>` 由 [`serverRoutes`](#路由发现) 中 `api.minecraftservices.com` 的条目确定，缺少有效条目时回退到 [`<ALI>`](#api-地址指示ali)`/minecraftservices`。
+
+#### 玩家证书
+`POST <service-base>/player/certificates`
+
+启用 [`feature.enable_profile_key`](#功能选项) 后，通过此接口获取用于签名多人游戏聊天消息的密钥对。
 
 ## 扩展 API
 以下 API 是为了方便 authlib-injector 进行自动配置而设计的。
 
+### API 地址指示（ALI）
+API 地址指示（API Location Indication，简称 ALI）是一个 HTTP 响应头字段 `X-Authlib-Injector-API-Location`，起到服务发现的作用。ALI 的值为相对 URL 或绝对 URL，它指向与当前页面相关联的 Yggdrasil API。
+
+使用 ALI 后，用户只需输入一个与 Yggdrasil API 相关联的地址即可，不必输入真正的 API 地址。例如，`https://skin.example.com/api/yggdrasil/` 可以被简化为 `skin.example.com`。支持 ALI 的启动器会请求 `(https://)skin.example.com`，识别响应中的 ALI 头字段，并根据它找到真正的 API 地址。
+
+皮肤站可以在首页，或在全站启用 ALI。启用 ALI 的方法为在 HTTP 响应中添加 `X-Authlib-Injector-API-Location` 头字段，例如：
+```
+X-Authlib-Injector-API-Location: /api/yggdrasil/  # 使用相对 URL
+X-Authlib-Injector-API-Location: https://skin.example.com/api/yggdrasil/  # 亦可使用绝对 URL，支持跨域
+```
+
+当一个页面的 ALI 指向其本身时，这个 ALI 会被忽略。
+
+接口路径中的 `<ALI>` 表示最终使用的 API 地址；如果响应带有 ALI 头字段，则先解析该字段。例如，API 地址为 `https://skin.example.com/api/yggdrasil/` 时，`<ALI>/authserver` 表示 `https://skin.example.com/api/yggdrasil/authserver`。
+
 ### API 元数据获取
-`GET /`
+`GET (API 地址)`
 
 响应格式：
 ```javascript
 {
 	"meta":{
 		// 服务端的元数据，内容任意
+	},
+	"serverRoutes": { // 路由发现绑定
+		"authserver.mojang.com": "//skin.example.com/api/yggdrasil/authserver"
+		// ,...
 	},
 	"skinDomains":[ // 材质域名白名单
 		"域名匹配规则 1"
@@ -586,6 +620,54 @@ Minecraft 仅会从白名单中的域名下载材质。如果材质 URL 的域�
 * 若规则中包含 `*`（星号），则每个 `*` 可匹配任意长度的字符序列（包括空序列）。
   * 例如 `*.example.com` 匹配 `a.example.com`、`b.a.example.com`，**不匹配** `example.com`。
 * 特殊规则 `*` 匹配任意域名。当 `skinDomains` 包含该规则时，白名单被禁用，即允许从任意域名加载材质。
+
+#### 路由发现
+可选字段 `serverRoutes` 用于为各个主机指定替换目标。
+
+##### 旧式发现
+当没有匹配的有效 `serverRoutes` 条目时，在 `<ALI>` 后拼接该服务的旧式路径即可得到备用的服务基地址。
+
+| 源主机 | API 地址下的旧式服务路径 |
+| --- | --- |
+| `api.mojang.com` | `/api` |
+| `authserver.mojang.com` | `/authserver` |
+| `sessionserver.mojang.com` | `/sessionserver` |
+| `api.minecraftservices.com` | `/minecraftservices` |
+
+旧式发现仅适用于已有服务。API 地址下的路由保留给旧式发现。新路由必须通过 `serverRoutes` 发现。
+
+强烈建议服务端继续支持旧式发现，以便于未实现 `serverRoutes` 的客户端。
+
+##### 允许的域名
+`serverRoutes` 的键被限制在一个固定的域名集合内。客户端仅认可键为以下之一的条目：
+
+* `api.mojang.com`
+* `authserver.mojang.com`
+* `sessionserver.mojang.com`
+* `api.minecraftservices.com`
+* `discovery.minecraftservices.com`
+* `signaling-afd.franchise.minecraft-services.net`
+* `mcoapi.minecraft.net`
+* `pc.realms.minecraft.net`
+* `www.minecraft.net`
+
+键为其他值的条目将被忽略。允许的域名列表将来可能变动。
+
+##### 格式
+`serverRoutes` 是将源主机映射到替换目标的 JSON 对象。每个条目适用于该主机的 HTTP、HTTPS 和 WSS 请求，与请求路径无关。重复键的行为未定义，服务端不应输出重复键。
+
+每个键必须是[允许的域名](#允许的域名)之一，且仅包含主机名。匹配请求主机名时不区分大小写，并忽略请求端口。
+
+每个值必须是形如 `//host[:port][/base-path]` 的网络路径引用。端口和基础路径可省略。值不得包含末尾斜杠、用户信息、查询字符串或片段。
+
+客户端根据请求的协议选择目标协议。`http` 和 `https` 均使用 `https`，`wss` 保持为 `wss`。加上该协议后的目标就是[接口说明](#yggdrasil-api)中的 `<service-base>`。客户端在其后拼接原请求路径，并保留查询字符串。
+
+| 请求 URL | `serverRoutes` 中的替换目标 | 重写后的 URL |
+| --- | --- | --- |
+| `http://api.minecraftservices.com/player/certificates` | `//services.example.com/foo/bar` | `https://services.example.com/foo/bar/player/certificates` |
+| `wss://signaling-afd.franchise.minecraft-services.net` | `//signaling.example.com` | `wss://signaling.example.com` |
+
+客户端逐条忽略无效条目，并在适用时回退到[旧式发现](#旧式发现)。
 
 #### `meta` 中的元数据
 `meta` 中的内容没有强制要求，以下字段均为可选。
@@ -617,7 +699,7 @@ Minecraft 仅会从白名单中的域名下载材质。如果材质 URL 的域�
 |feature.legacy\_skin\_api|_(advanced)_ 布尔值，指示验证服务器是否支持旧式皮肤 API，即 `GET /skins/MinecraftSkins/{username}.png`。<br>当未指定或值为 false 时，authlib-injector 会使用内建的 HTTP 服务器在本地处理对该 API 的请求；若值为 true，请求将由验证服务器处理。<br>详情见 [README § 参数] 中的 `-Dauthlibinjector.legacySkinPolyfill` 选项。|
 |feature.no\_mojang\_namespace|_(advanced)_ 布尔值，是否禁用 authlib-injector 的 Mojang 命名空间（@mojang 后缀）功能，默认为 false。<br>详情见 [README § 参数] 中的 `-Dauthlibinjector.mojangNamespace` 选项。|
 |feature.enable\_mojang\_anti\_features|_(advanced)_ 布尔值，是否开启 Minecraft 的 anti-features，默认为 false。<br>详情见 [README § 参数] 中的 `-Dauthlibinjector.mojangAntiFeatures` 选项。|
-|feature.enable\_profile\_key|_(advanced)_ 布尔值，指示验证服务器是否支持 Minecraft 的消息签名密钥对功能（即多人游戏中聊天消息的数字签名），默认为 false。<br>开启后，Minecraft 将通过 `POST /minecraftservices/player/certificates` 这一 API 获取验证服务器颁发的密钥对。当未指定或为 false 时，Minecraft 将不会在聊天消息中包含数字签名。<br>详情见 [README § 参数] 中的 `-Dauthlibinjector.profileKey` 选项。|
+|feature.enable\_profile\_key|_(advanced)_ 布尔值，指示验证服务器是否支持 Minecraft 的消息签名密钥对功能（即多人游戏中聊天消息的数字签名），默认为 false。<br>开启后，Minecraft 将通过[玩家证书接口](#玩家证书)获取验证服务器颁发的密钥对。当未指定或为 false 时，Minecraft 将不会在聊天消息中包含数字签名。<br>详情见 [README § 参数] 中的 `-Dauthlibinjector.profileKey` 选项。|
 |feature.username_check|_(advanced)_ 布尔值，指示 authlib-injector 是否启用用户名验证功能，默认为 false。<br>开启后用户名中带有特殊字符的玩家将无法加入服务器，详情见 [README § 参数] 中的 `-Dauthlibinjector.usernameCheck` 选项。|
 
 [README § 参数]: https://github.com/yushijinhun/authlib-injector#参数
@@ -635,6 +717,14 @@ Minecraft 仅会从白名单中的域名下载材质。如果材质 URL 的域�
         },
         "feature.non_email_login": true
     },
+    "serverRoutes": {
+        "authserver.mojang.com": "//skin.example.com/api/yggdrasil/authserver",
+        "sessionserver.mojang.com": "//session.example.com",
+        "api.mojang.com": "//account.example.com:8443",
+        "api.minecraftservices.com": "//services.example.com/foo/bar",
+        "discovery.minecraftservices.com": "//skin.example.com/api/discovery",
+        "signaling-afd.franchise.minecraft-services.net": "//signaling.example.com"
+    },
     "skinDomains": [
         "example.com",
         ".example.com"
@@ -642,20 +732,6 @@ Minecraft 仅会从白名单中的域名下载材质。如果材质 URL 的域�
     "signaturePublickey": "-----BEGIN PUBLIC KEY-----\nMIICIj...（省略）...EAAQ==\n-----END PUBLIC KEY-----\n"
 }
 ```
-
-## API 地址指示（ALI）
-API 地址指示（API Location Indication，简称 ALI）是一个 HTTP 响应头字段 `X-Authlib-Injector-API-Location`，起到服务发现的作用。ALI 的值为相对 URL 或绝对 URL，它指向与当前页面相关联的 Yggdrasil API。
-
-使用 ALI 后，用户只需输入一个与 Yggdrasil API 相关联的地址即可，不必输入真正的 API 地址。例如，`https://skin.example.com/api/yggdrasil/` 可以被简化为 `skin.example.com`。支持 ALI 的启动器会请求 `(https://)skin.example.com`，识别响应中的 ALI 头字段，并根据它找到真正的 API 地址。
-
-皮肤站可以在首页，或在全站启用 ALI。启用 ALI 的方法为在 HTTP 响应中添加 `X-Authlib-Injector-API-Location` 头字段，例如：
-```
-X-Authlib-Injector-API-Location: /api/yggdrasil/  # 使用相对 URL
-X-Authlib-Injector-API-Location: https://skin.example.com/api/yggdrasil/  # 亦可使用绝对 URL，支持跨域
-```
-
-当一个页面的 ALI 指向其本身时，这个 ALI 会被忽略。
-
 
 ## 参见
 
