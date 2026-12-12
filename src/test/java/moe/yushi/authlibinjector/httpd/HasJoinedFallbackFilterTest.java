@@ -22,9 +22,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.sun.net.httpserver.HttpServer;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -52,6 +54,7 @@ public class HasJoinedFallbackFilterTest {
 		AtomicInteger customRequests = new AtomicInteger();
 		AtomicInteger fallbackRequests = new AtomicInteger();
 		AtomicReference<String> fallbackQuery = new AtomicReference<>();
+		String profileResponse = "{\"id\":\"uuid\",\"name\":\"Player\",\"properties\":[{\"name\":\"textures\",\"value\":\"texture-payload\",\"signature\":\"mojang-signature\"}]}";
 		customServer.createContext("/custom", exchange -> {
 			customRequests.incrementAndGet();
 			exchange.sendResponseHeaders(204, -1);
@@ -60,7 +63,9 @@ public class HasJoinedFallbackFilterTest {
 		fallbackServer.createContext("/fallback", exchange -> {
 			fallbackRequests.incrementAndGet();
 			fallbackQuery.set(exchange.getRequestURI().getRawQuery());
-			exchange.sendResponseHeaders(200, -1);
+			byte[] response = profileResponse.getBytes(StandardCharsets.UTF_8);
+			exchange.sendResponseHeaders(200, response.length);
+			exchange.getResponseBody().write(response);
 			exchange.close();
 		});
 		customServer.start();
@@ -77,6 +82,7 @@ public class HasJoinedFallbackFilterTest {
 				assertEquals(1, customRequests.get());
 				assertEquals(1, fallbackRequests.get());
 				assertEquals("username=Player&serverId=abc", fallbackQuery.get());
+				assertEquals(profileResponse, readResponse(response.getData()));
 			} finally {
 				response.close();
 			}
@@ -84,6 +90,16 @@ public class HasJoinedFallbackFilterTest {
 			customServer.stop(0);
 			fallbackServer.stop(0);
 		}
+	}
+
+	private static String readResponse(InputStream in) throws IOException {
+		ByteArrayOutputStream out = new ByteArrayOutputStream();
+		byte[] buffer = new byte[1024];
+		int length;
+		while ((length = in.read(buffer)) != -1) {
+			out.write(buffer, 0, length);
+		}
+		return new String(out.toByteArray(), StandardCharsets.UTF_8);
 	}
 
 	@Test

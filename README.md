@@ -66,8 +66,9 @@ gradle
 
 -Dauthlibinjector.mojangFallback={default|enabled|disabled}
     设置当自定义验证服务器找不到加入服务器的玩家时, 是否回退到 Mojang 验证.
-    启用后, 若自定义验证服务器对玩家的 hasJoined 请求返回 HTTP 204, 将使用 Mojang 验证服务重试.
-    自定义验证服务器和 Mojang 验证服务的 UUID 在极少数情况下可能发生冲突.
+    启用后, 会将 session join 请求同时发送给 Mojang, 以便在自定义验证服务器对 hasJoined 请求返回 HTTP 204 时验证玩家.
+    join access token 将被发送给 Mojang, 且自定义验证服务器和 Mojang 验证服务的 UUID 在极少数情况下可能发生冲突.
+    若客户端也运行 authlib-injector, 也需要在客户端 JVM 中启用此选项; 未修改的客户端会直接向 Mojang 注册 session.
 
 -Dauthlibinjector.legacySkinPolyfill={default|enabled|disabled}
     是否启用旧式皮肤 API polyfill, 即 'GET /skins/MinecraftSkins/{username}.png'.

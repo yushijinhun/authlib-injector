@@ -184,7 +184,7 @@ public final class Config {
 		usernameCheck = parseFeatureOption("authlibinjector.usernameCheck");
 		mojangFallback = parseFeatureOption("authlibinjector.mojangFallback");
 		if (mojangFallback.isEnabled(false)) {
-			log(WARNING, "Mojang authentication fallback is enabled. UUIDs from the custom and Mojang authentication servers may collide in rare cases.");
+			log(WARNING, "Mojang authentication fallback is enabled. Session join access tokens will also be sent to Mojang, and UUIDs from the custom and Mojang authentication servers may collide in rare cases.");
 		}
 		httpdDisabled = System.getProperty("authlibinjector.disableHttpd") != null;
 		noShowServerName = System.getProperty("authlibinjector.noShowServerName") != null;

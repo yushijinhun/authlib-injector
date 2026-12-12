@@ -58,8 +58,9 @@ Configure Minecraft server with the following JVM parameter:
 
 -Dauthlibinjector.mojangFallback={default|enabled|disabled}
     Whether to fall back to Mojang authentication when the custom authentication server does not find a joining player.
-    When enabled, if the custom server returns HTTP 204 for a player's hasJoined request, the request is retried against Mojang.
-    UUIDs from the custom and Mojang authentication servers may collide in rare cases.
+    When enabled, session join requests are also sent to Mojang, so it can verify a player if the custom server returns HTTP 204 for the player's hasJoined request.
+    The join access token is sent to Mojang, and UUIDs from the custom and Mojang authentication servers may collide in rare cases.
+    Also enable this option in the JVM of clients running authlib-injector; unmodified clients already register their sessions with Mojang directly.
 
 -Dauthlibinjector.legacySkinPolyfill={default|enabled|disabled}
     Whether to polyfill legacy skin API, namely 'GET /skins/MinecraftSkins/{username}.png'.
