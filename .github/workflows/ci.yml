@@ -4,6 +4,7 @@ on:
   push:
     branches-ignore: [ master ]
   pull_request:
+  workflow_dispatch:
 
 jobs:
   build:
@@ -29,4 +30,6 @@ jobs:
     - name: Upload artifacts
       uses: actions/upload-artifact@v4
       with:
-        path: build/libs/*
+        name: authlib-injector-${{ github.sha }}
+        path: build/libs/*.jar
+        if-no-files-found: error
