@@ -46,6 +46,7 @@ import java.util.stream.Stream;
 import moe.yushi.authlibinjector.httpd.AntiFeaturesFilter;
 import moe.yushi.authlibinjector.httpd.DefaultURLRedirector;
 import moe.yushi.authlibinjector.httpd.DiscoveryFilter;
+import moe.yushi.authlibinjector.httpd.HasJoinedFallbackFilter;
 import moe.yushi.authlibinjector.httpd.LegacySkinAPIFilter;
 import moe.yushi.authlibinjector.httpd.ProfileKeyFilter;
 import moe.yushi.authlibinjector.httpd.PublickeysFilter;
@@ -236,6 +237,9 @@ public final class AuthlibInjector {
 	private static List<URLFilter> createFilters(APIMetadata config) {
 		if (Config.httpdDisabled) {
 			log(INFO, "Disabled local HTTP server");
+			if (Config.mojangFallback.isEnabled(false)) {
+				log(WARNING, "Mojang authentication fallback cannot work because the local HTTP server is disabled");
+			}
 			return emptyList();
 		}
 
@@ -272,6 +276,10 @@ public final class AuthlibInjector {
 		filters.add(new PublickeysFilter());
 
 		filters.add(new DiscoveryFilter());
+
+		if (Config.mojangFallback.isEnabled(false)) {
+			filters.add(new HasJoinedFallbackFilter(config.getApiRoot()));
+		}
 
 		return filters;
 	}

@@ -61,8 +61,13 @@ gradle
     设置访问 Mojang 验证服务时使用的代理, 目前仅支持 SOCKS 协议.
     URL 格式: socks://<host>:<port>
 
-    这一代理仅作用于 Mojang 命名空间 功能, 其仅用于访问 Mojang 服务器.
+    此代理仅用于访问 Mojang 服务器, 包括 Mojang 命名空间和验证回退功能.
     若要在访问自定义验证服务器时使用代理, 请参考 https://docs.oracle.com/javase/8/docs/technotes/guides/net/proxies.html .
+
+-Dauthlibinjector.mojangFallback={default|enabled|disabled}
+    设置当自定义验证服务器找不到加入服务器的玩家时, 是否回退到 Mojang 验证.
+    启用后, 若自定义验证服务器对玩家的 hasJoined 请求返回 HTTP 204, 将使用 Mojang 验证服务重试.
+    自定义验证服务器和 Mojang 验证服务的 UUID 在极少数情况下可能发生冲突.
 
 -Dauthlibinjector.legacySkinPolyfill={default|enabled|disabled}
     是否启用旧式皮肤 API polyfill, 即 'GET /skins/MinecraftSkins/{username}.png'.
@@ -84,6 +89,7 @@ gradle
     以下依赖内建 HTTP 服务器的功能将不可用:
      - Mojang 命名空间
      - 旧式皮肤 API polyfill
+     - Mojang 验证回退
 
 -Dauthlibinjector.httpdPort={端口号}
     设置内置 HTTP 服务器使用的端口号, 默认为 0 (随机分配).

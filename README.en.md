@@ -53,8 +53,13 @@ Configure Minecraft server with the following JVM parameter:
     Only SOCKS protocol is supported.
     URL format: socks://<host>:<port>
 
-    This proxy setting only affects Mojang namespace feature, and the proxy is used only when accessing Mojang's servers.
+    This proxy setting is used only when accessing Mojang's servers, including for the Mojang namespace and authentication fallback.
     To enable proxy for your customized authentication server, see https://docs.oracle.com/javase/8/docs/technotes/guides/net/proxies.html .
+
+-Dauthlibinjector.mojangFallback={default|enabled|disabled}
+    Whether to fall back to Mojang authentication when the custom authentication server does not find a joining player.
+    When enabled, if the custom server returns HTTP 204 for a player's hasJoined request, the request is retried against Mojang.
+    UUIDs from the custom and Mojang authentication servers may collide in rare cases.
 
 -Dauthlibinjector.legacySkinPolyfill={default|enabled|disabled}
     Whether to polyfill legacy skin API, namely 'GET /skins/MinecraftSkins/{username}.png'.
@@ -76,6 +81,7 @@ Configure Minecraft server with the following JVM parameter:
     Features (see below) depending on local HTTP server will be unavailable:
      - Mojang namespace
      - Legacy skin API polyfill
+     - Mojang authentication fallback
 
 -Dauthlibinjector.httpdPort={port}
     Sets the port used by the local HTTP server, defaults to 0 (randomly chosen).

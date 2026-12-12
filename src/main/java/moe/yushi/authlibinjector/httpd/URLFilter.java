@@ -37,5 +37,13 @@ public interface URLFilter {
 	 */
 	boolean canHandle(String domain);
 
+	/**
+	 * Returns true if the filter MAY be interested in the given URL.
+	 * Filters that handle only specific paths may override this method.
+	 */
+	default boolean canHandle(String domain, String path) {
+		return canHandle(domain);
+	}
+
 	Optional<Response> handle(URLProcessor urlProcessor, String domain, String path, IHTTPSession session) throws IOException;
 }
