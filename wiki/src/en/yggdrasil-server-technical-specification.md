@@ -227,7 +227,7 @@ A user can have multiple tokens simultaneously, but the server should also limit
 Tokens have the following three states:
 
 * **Valid**
-	* A token in this state can perform various operations, such as [Server Entry Verification](#session-section), [Refresh](#refresh).
+	* A token in this state can perform various operations, such as [Server Entry Verification](#session-server), [Refresh](#refresh).
 	* Newly issued tokens (i.e., tokens issued via [Login](#login), [Refresh](#refresh)) are in this state.
 * **Temporarily Invalid**
 	* A token in this state has no right to perform any operation except for the [Refresh operation](#refresh).
@@ -258,10 +258,12 @@ Of course, even if we want to implement the temporarily invalid state, we do not
 
 ## Yggdrasil API
 
-### User Section
+### Authentication Server
+
+The `<service-base>` comes from the `authserver.mojang.com` entry in [`serverRoutes`](#route-discovery), falling back to [`<ALI>`](#api-location-indication-ali)`/authserver`.
 
 #### Login
-`POST /authserver/authenticate`
+`POST <service-base>/authenticate`
 
 Authenticate using a password and assign a new token.
 
@@ -313,7 +315,7 @@ When a user logs in using a profile name, the verification server should **autom
 In this case, if the user possesses multiple profiles, they can skip the operation of selecting a profile. Considering some programs do not support multiple profiles (e.g., Geyser), profile selection can also be bypassed through this method.
 
 #### Refresh
-`POST /authserver/refresh`
+`POST <service-base>/refresh`
 
 Revoke the original token and issue a new token.
 
@@ -352,7 +354,7 @@ Response Format:
 ```
 
 #### Validate Token
-`POST /authserver/validate`
+`POST <service-base>/validate`
 
 Verify if the token is valid.
 
@@ -369,7 +371,7 @@ When `clientToken` is specified, the server should check if both `accessToken` a
 If the token is valid, the server should return HTTP status `204 No Content`; otherwise, process it as an invalid token exception.
 
 #### Revoke Token
-`POST /authserver/invalidate`
+`POST <service-base>/invalidate`
 
 Revoke the given token.
 
@@ -386,7 +388,7 @@ The server only needs to check `accessToken`; meaning regardless of the value of
 Regardless of whether the operation is successful, the server should return HTTP status `204 No Content`.
 
 #### Signout
-`POST /authserver/signout`
+`POST <service-base>/signout`
 
 Revoke all tokens for the user.
 
@@ -402,19 +404,22 @@ If the operation is successful, the server should return HTTP status `204 No Con
 
 **Security Tip:** This API can also be used to determine the correctness of a password, so it should be subject to the same rate limits as the Login API.
 
-### Session Section
+### Session Server
+
+The `<service-base>` comes from the `sessionserver.mojang.com` entry in [`serverRoutes`](#route-discovery), falling back to [`<ALI>`](#api-location-indication-ali)`/sessionserver`.
+
 ![Minecraft Server Authentication Flow](mc-server-authentication-flow.svg)
 
 > The above diagram was created from [mc-server-authentication-flow.drawio](mc-server-authentication-flow.drawio).
 
-This section is for verification when a profile joins a server. The main process is as follows:
+When a profile joins a server, session verification works as follows:
 
 1. The **Minecraft Server** and **Minecraft Client** jointly generate a string (`serverId`), which can be considered arbitrary.
 2. The **Minecraft Client** sends the `serverId` and token to the **Yggdrasil Server** (requiring the token to be valid).
 3. The **Minecraft Server** requests the **Yggdrasil Server** to check the validity of the client session, i.e. whether the client successfully completed step 2.
 
 #### Client Joins Server
-`POST /sessionserver/session/minecraft/join`
+`POST <service-base>/session/minecraft/join`
 
 Record the `serverId` sent by the server to the client, ready for the server to check.
 
@@ -441,7 +446,7 @@ Given the randomness of `serverId`, it can serve as the primary key.
 If the operation is successful, the server should return HTTP status `204 No Content`.
 
 #### Server Verifies Client
-`GET /sessionserver/session/minecraft/hasJoined?username={username}&serverId={serverId}&ip={ip}`
+`GET <service-base>/session/minecraft/hasJoined?username={username}&serverId={serverId}&ip={ip}`
 
 Check the validity of the client session, i.e., whether a record for this `serverId` exists in the database and the information is correct.
 
@@ -464,11 +469,8 @@ Response Format:
 
 If the operation fails, the server should return HTTP status `204 No Content`.
 
-### Profile Section
-This section is for querying profile information.
-
 #### Query Profile Attributes
-`GET /sessionserver/session/minecraft/profile/{uuid}?unsigned={unsigned}`
+`GET <service-base>/session/minecraft/profile/{uuid}?unsigned={unsigned}`
 
 Query complete information for the specified profile (including profile attributes).
 
@@ -488,8 +490,12 @@ Response Format:
 
 If the profile does not exist, the server should return HTTP status `204 No Content`.
 
+### Account Server
+
+The `<service-base>` comes from the `api.mojang.com` entry in [`serverRoutes`](#route-discovery), falling back to [`<ALI>`](#api-location-indication-ali)`/api`.
+
 #### Batch Query Profiles by Name
-`POST /api/profiles/minecraft`
+`POST <service-base>/profiles/minecraft`
 
 Batch query profiles corresponding to profile names.
 
@@ -515,10 +521,10 @@ Response Format:
 
 **Security Tip:** To prevent CC attacks, a maximum value for the number of profiles in a single query needs to be set, which must be at least 2.
 
-### Texture Upload
+#### Texture Upload
 ```
-PUT /api/user/profile/{uuid}/{textureType}
-DELETE /api/user/profile/{uuid}/{textureType}
+PUT <service-base>/user/profile/{uuid}/{textureType}
+DELETE <service-base>/user/profile/{uuid}/{textureType}
 ```
 
 Set or clear the texture for the specified profile.
@@ -538,7 +544,7 @@ If the operation is successful, return `204 No Content`.
 
 The usage of the two HTTP methods PUT and DELETE is described below:
 
-#### PUT Upload Texture
+##### PUT Upload Texture
 The `Content-Type` of the request is `multipart/form-data`, and the request payload consists of the following parts:
 
 | Name | Content |
@@ -548,8 +554,17 @@ The `Content-Type` of the request is `multipart/form-data`, and the request payl
 
 If the operation is successful, return `204 No Content`.
 
-#### DELETE Clear Texture
+##### DELETE Clear Texture
 After clearing the texture, the texture of that type will revert to default.
+
+### Minecraft Services
+
+The `<service-base>` comes from the `api.minecraftservices.com` entry in [`serverRoutes`](#route-discovery), falling back to [`<ALI>`](#api-location-indication-ali)`/minecraftservices`.
+
+#### Player Certificates
+`POST <service-base>/player/certificates`
+
+Obtain the key pair used to sign multiplayer chat messages when [`feature.enable_profile_key`](#feature-options) is enabled.
 
 ## Extended API
 The following APIs are designed to facilitate automatic configuration for authlib-injector.
@@ -568,6 +583,8 @@ X-Authlib-Injector-API-Location: https://skin.example.com/api/yggdrasil/  # Abso
 
 When a page's ALI points to itself, this ALI will be ignored.
 
+In endpoint paths, `<ALI>` denotes the effective API Location after resolving the ALI header, if present. For example, an API Location of `https://skin.example.com/api/yggdrasil/` gives `<ALI>/authserver` as `https://skin.example.com/api/yggdrasil/authserver`.
+
 ### API Metadata Retrieval
 `GET (API Location)`
 
@@ -578,7 +595,7 @@ Response Format:
 		// Server metadata, content arbitrary
 	},
 	"serverRoutes": { // Route discovery bindings
-		"Domain": "Replacement destination"
+		"authserver.mojang.com": "//skin.example.com/api/yggdrasil/authserver"
 		// ,...
 	},
 	"skinDomains": [ // Texture domain whitelist
@@ -605,20 +622,19 @@ The texture whitelist defaults to include two rules: `.minecraft.net` and `.moja
 * The special rule `*` matches any domain. When `skinDomains` contains this rule, the whitelist is disabled, and textures can be loaded from any domain.
 
 #### Route Discovery
-`serverRoutes` binds domains to replacement destinations, and is the mechanism used for route discovery. Because support is inferred from the presence of the `serverRoutes` field, no separate capability flag is needed.
+The optional `serverRoutes` field advertises replacement destinations for individual hosts.
 
 ##### Legacy Discovery
-Historically, routes were discovered as hardcoded subpaths under the API Location, e.g. `(API Location)/sessionserver`. Legacy discovery remains supported for the services it already covers, and is used as the fallback for those services when no matching `serverRoutes` entry is present. Those services, and their subpaths under the API Location, are:
+When there is no valid matching `serverRoutes` entry, append the service’s legacy path to `<ALI>` to obtain its fallback base.
 
-* `api.mojang.com` (`api`)
-* `authserver.mojang.com` (`authserver`)
-* `sessionserver.mojang.com` (`sessionserver`)
-* `api.minecraftservices.com` (`minecraftservices`)
+| Source host | Legacy service path under the API Location |
+| --- | --- |
+| `api.mojang.com` | `/api` |
+| `authserver.mojang.com` | `/authserver` |
+| `sessionserver.mojang.com` | `/sessionserver` |
+| `api.minecraftservices.com` | `/minecraftservices` |
 
-Legacy discovery is, however, closed to extension:
-
-* No new service will be added to legacy discovery; it stays frozen at the services it already supports.
-* New routes must not be placed under the API Location, which is reserved for legacy discovery. Any newly introduced route is discovered through `serverRoutes` instead.
+Legacy discovery is limited to its existing services. The API Location is reserved for legacy routes. New routes must be discovered through `serverRoutes`.
 
 Servers are strongly recommended to continue supporting legacy discovery for the benefit of clients that do not implement `serverRoutes`.
 
@@ -638,15 +654,20 @@ The keys of `serverRoutes` are limited to a fixed set of domains. A client only 
 An entry with any other key is ignored. The list of allowed domains is subject to change in the future.
 
 ##### Format
-`serverRoutes` is a JSON object mapping each domain to its replacement. An entry applies to every request for that domain, regardless of path. Duplicate keys are undefined and should not be emitted.
+`serverRoutes` is a JSON object mapping source hosts to replacement destinations. Each entry applies to HTTP, HTTPS, and WSS requests to its host, regardless of path. Duplicate keys are undefined and should not be emitted.
 
-Each key must be one of the [allowed domains](#allowed-domains): a bare host, with no protocol, port, or path. Matching considers the host only, case-insensitively; the request's protocol and port are ignored.
+Each key must be a bare host from the [allowed domains](#allowed-domains). Match the request host case-insensitively, ignoring its port.
 
-Each value may include a protocol, port, and path, but must not end in a trailing slash. The destination is the value with the request's path appended. Any path already in the value is kept, so value `skin.example.com/session` with request path `/foo` gives `skin.example.com/session/foo`.
+Each value must be a network-path reference of the form `//host[:port][/base-path]`. The port and base path are optional. The value must omit a trailing slash, user information, query, and fragment.
 
-If a value specifies a protocol, it is used. When omitted, the client inherits the API Location's protocol. Omitting the protocol is recommended, though specifying one is allowed.
+The client chooses the destination scheme from the request scheme. Both `http` and `https` become `https`, and `wss` stays `wss`. The destination with that scheme is the `<service-base>` used in the [endpoint reference](#yggdrasil-api). The client appends the original request path and preserves the query string.
 
-An entry that violates any of these rules (for example, a value with a trailing slash) is ignored; the other entries still apply, and requests the ignored entry would have matched fall back as usual.
+| Request URL | Destination in `serverRoutes` | Rewritten URL |
+| --- | --- | --- |
+| `http://api.minecraftservices.com/player/certificates` | `//services.example.com/foo/bar` | `https://services.example.com/foo/bar/player/certificates` |
+| `wss://signaling-afd.franchise.minecraft-services.net` | `//signaling.example.com` | `wss://signaling.example.com` |
+
+The client ignores invalid entries individually and uses [legacy discovery](#legacy-discovery) where available.
 
 #### Metadata in `meta`
 There is no mandatory requirement for the content in `meta`; the following fields are all optional.
@@ -677,7 +698,7 @@ The type of the `links` field is an object, which can contain:
 | feature.legacy_skin_api | *(advanced)* Boolean, indicates whether the verification server supports the legacy skin API, i.e., `GET /skins/MinecraftSkins/{username}.png`.<br>When not specified or false, authlib-injector will use the built-in HTTP server to handle requests to this API locally; if true, requests will be handled by the verification server.<br>For details, see the `-Dauthlibinjector.legacySkinPolyfill` option in [README § Parameters].|
 | feature.no_mojang_namespace | *(advanced)* Boolean, whether to disable authlib-injector's Mojang namespace (@mojang suffix) feature, default is false.<br>For details, see the `-Dauthlibinjector.mojangNamespace` option in [README § Parameters].|
 | feature.enable_mojang_anti_features | *(advanced)* Boolean, whether to enable Minecraft's anti-features, default is false.<br>For details, see the `-Dauthlibinjector.mojangAntiFeatures` option in [README § Parameters].|
-| feature.enable_profile_key | *(advanced)* Boolean, indicates whether the verification server supports Minecraft's message signature key pair feature (i.e., digital signatures for chat messages in multiplayer games), default is false.<br>When enabled, Minecraft will obtain the key pair issued by the verification server via the API `POST /minecraftservices/player/certificates`. When not specified or false, Minecraft will not include digital signatures in chat messages.<br>For details, see the `-Dauthlibinjector.profileKey` option in [README § Parameters].|
+| feature.enable_profile_key | *(advanced)* Boolean, indicates whether the verification server supports Minecraft's message signature key pair feature (i.e., digital signatures for chat messages in multiplayer games), default is false.<br>When enabled, Minecraft will obtain the key pair issued by the verification server via the [Player Certificates endpoint](#player-certificates). When not specified or false, Minecraft will not include digital signatures in chat messages.<br>For details, see the `-Dauthlibinjector.profileKey` option in [README § Parameters].|
 | feature.username_check | *(advanced)* Boolean, indicates whether authlib-injector enables username validation functionality, default is false.<br>When enabled, players with special characters in their username will be unable to join the server. For details, see the `-Dauthlibinjector.usernameCheck` option in [README § Parameters].|
 
 [README § Parameters]: https://github.com/yushijinhun/authlib-injector/blob/develop/README.en.md#options
@@ -696,11 +717,12 @@ The type of the `links` field is an object, which can contain:
         "feature.non_email_login": true
     },
     "serverRoutes": {
-        "authserver.mojang.com": "skin.example.com/api/yggdrasil/authserver",
-        "sessionserver.mojang.com": "https://session.example.com",
-        "api.mojang.com": "http://account.example.com:8080",
-        "api.minecraftservices.com": "services.example.com",
-        "discovery.minecraftservices.com": "https://skin.example.com/api/discovery"
+        "authserver.mojang.com": "//skin.example.com/api/yggdrasil/authserver",
+        "sessionserver.mojang.com": "//session.example.com",
+        "api.mojang.com": "//account.example.com:8443",
+        "api.minecraftservices.com": "//services.example.com/foo/bar",
+        "discovery.minecraftservices.com": "//skin.example.com/api/discovery",
+        "signaling-afd.franchise.minecraft-services.net": "//signaling.example.com"
     },
     "skinDomains": [
         "example.com",
