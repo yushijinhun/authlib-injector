@@ -17,6 +17,7 @@
 package moe.yushi.authlibinjector.test;
 
 import static moe.yushi.authlibinjector.transform.support.SkinWhitelistTransformUnit.domainMatches;
+import static moe.yushi.authlibinjector.transform.support.SkinWhitelistTransformUnit.isWhitelistedDomain;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
@@ -26,6 +27,11 @@ public class SkinWhitelistTest {
 	@Test
 	public void testEmptyPattern() {
 		assertFalse(domainMatches("", "example.com"));
+	}
+
+	@Test
+	public void testMojangTextureDomainIsWhitelisted() {
+		assertTrue(isWhitelistedDomain("https://textures.minecraft.net/texture/example"));
 	}
 
 	@Test

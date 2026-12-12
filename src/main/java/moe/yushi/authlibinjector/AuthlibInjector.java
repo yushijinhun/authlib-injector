@@ -48,6 +48,7 @@ import moe.yushi.authlibinjector.httpd.DefaultURLRedirector;
 import moe.yushi.authlibinjector.httpd.DiscoveryFilter;
 import moe.yushi.authlibinjector.httpd.HasJoinedFallbackFilter;
 import moe.yushi.authlibinjector.httpd.LegacySkinAPIFilter;
+import moe.yushi.authlibinjector.httpd.MojangJoinMirrorFilter;
 import moe.yushi.authlibinjector.httpd.ProfileKeyFilter;
 import moe.yushi.authlibinjector.httpd.PublickeysFilter;
 import moe.yushi.authlibinjector.httpd.QueryProfileFilter;
@@ -279,6 +280,7 @@ public final class AuthlibInjector {
 
 		if (Config.mojangFallback.isEnabled(false)) {
 			filters.add(new HasJoinedFallbackFilter(config.getApiRoot()));
+			filters.add(new MojangJoinMirrorFilter(config.getApiRoot()));
 		}
 
 		return filters;
