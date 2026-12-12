@@ -26,6 +26,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
+import java.net.Proxy;
 import java.net.URL;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -90,7 +91,7 @@ public class URLProcessor {
 	private Optional<String> transform(String protocol, String domain, String path) {
 		boolean handleLocally = false;
 		for (URLFilter filter : filters) {
-			if (filter.canHandle(domain)) {
+			if (filter.canHandle(domain, path)) {
 				handleLocally = true;
 				break;
 			}
@@ -156,7 +157,7 @@ public class URLProcessor {
 					String target = redirector.redirect(domain, path)
 							.orElseGet(() -> protocol + "://" + domain + path);
 					try {
-						return reverseProxy(session, target);
+						return reverseProxy(session, target, null, null);
 					} catch (IOException e) {
 						log(WARNING, "Reverse proxy error", e);
 						return Response.newFixedLength(Status.BAD_GATEWAY, CONTENT_TYPE_TEXT, "Bad Gateway");
@@ -172,31 +173,20 @@ public class URLProcessor {
 	private static final Set<String> ignoredHeaders = new HashSet<>(Arrays.asList("host", "expect", "connection", "keep-alive", "transfer-encoding"));
 
 	@SuppressWarnings("resource")
-	private Response reverseProxy(IHTTPSession session, String upstream) throws IOException {
-		String method = session.getMethod();
-
+	Response reverseProxy(IHTTPSession session, String upstream, String fallback, Proxy fallbackProxy) throws IOException {
 		String url = session.getQueryParameterString() == null ? upstream : upstream + "?" + session.getQueryParameterString();
 
-		Map<String, String> requestHeaders = new LinkedHashMap<>(session.getHeaders());
-		ignoredHeaders.forEach(requestHeaders::remove);
-
-		InputStream clientIn = session.getInputStream();
-
-		log(DEBUG, "Reverse proxy: > " + method + " " + url + ", headers: " + requestHeaders);
-
-		HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
-		conn.setRequestMethod(method);
-		conn.setDoOutput(clientIn != null);
-		requestHeaders.forEach(conn::setRequestProperty);
-
-		if (clientIn != null && !method.equalsIgnoreCase("GET") && !method.equalsIgnoreCase("HEAD")) {
-			try (OutputStream upstreamOut = conn.getOutputStream()) {
-				transfer(clientIn, upstreamOut);
-			}
-		}
-
+		HttpURLConnection conn = openConnection(session, url, null);
 		int responseCode = conn.getResponseCode();
+		if (fallback != null && responseCode == Status.NO_CONTENT.getRequestStatus()) {
+			conn.disconnect();
+			String fallbackUrl = session.getQueryParameterString() == null ? fallback : fallback + "?" + session.getQueryParameterString();
+			log(INFO, "Custom authentication did not find the session; trying Mojang authentication");
+			conn = openConnection(session, fallbackUrl, fallbackProxy);
+			responseCode = conn.getResponseCode();
+		}
 		String reponseMessage = conn.getResponseMessage();
+
 		Map<String, List<String>> responseHeaders = new LinkedHashMap<>();
 		conn.getHeaderFields().forEach((name, values) -> {
 			if (name != null && !ignoredHeaders.contains(name.toLowerCase())) {
@@ -211,15 +201,17 @@ public class URLProcessor {
 		}
 		log(DEBUG, "Reverse proxy: < " + responseCode + " " + reponseMessage + " , headers: " + responseHeaders);
 
+		final int finalResponseCode = responseCode;
+		final String finalResponseMessage = reponseMessage;
 		IStatus status = new IStatus() {
 			@Override
 			public int getRequestStatus() {
-				return responseCode;
+				return finalResponseCode;
 			}
 
 			@Override
 			public String getDescription() {
-				return responseCode + " " + reponseMessage;
+				return finalResponseCode + " " + finalResponseMessage;
 			}
 		};
 
@@ -245,5 +237,28 @@ public class URLProcessor {
 		responseHeaders.forEach((name, values) -> values.forEach(value -> response.addHeader(name, value)));
 
 		return response;
+	}
+
+	private HttpURLConnection openConnection(IHTTPSession session, String url, Proxy proxy) throws IOException {
+		Map<String, String> requestHeaders = new LinkedHashMap<>(session.getHeaders());
+		ignoredHeaders.forEach(requestHeaders::remove);
+
+		InputStream clientIn = session.getInputStream();
+
+		log(DEBUG, "Reverse proxy: > " + session.getMethod() + " " + url + ", headers: " + requestHeaders);
+
+		HttpURLConnection conn = (HttpURLConnection) (proxy == null
+				? new URL(url).openConnection()
+				: new URL(url).openConnection(proxy));
+		conn.setRequestMethod(session.getMethod());
+		conn.setDoOutput(clientIn != null);
+		requestHeaders.forEach(conn::setRequestProperty);
+
+		if (clientIn != null && !session.getMethod().equalsIgnoreCase("GET") && !session.getMethod().equalsIgnoreCase("HEAD")) {
+			try (OutputStream upstreamOut = conn.getOutputStream()) {
+				transfer(clientIn, upstreamOut);
+			}
+		}
+		return conn;
 	}
 }
