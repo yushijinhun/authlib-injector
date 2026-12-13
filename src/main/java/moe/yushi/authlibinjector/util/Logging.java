@@ -46,7 +46,7 @@ public final class Logging {
 			return null;
 		}
 
-		Path logfilePath = Paths.get("authlib-injector.log").toAbsolutePath();
+		Path logfilePath = Paths.get("frex-injector.log").toAbsolutePath();
 		try {
 			FileChannel channel = FileChannel.open(logfilePath, CREATE, WRITE);
 			if (channel.tryLock() == null) {
@@ -76,7 +76,7 @@ public final class Logging {
 		if (level == Level.DEBUG && !Config.verboseLogging) {
 			return;
 		}
-		String log = "[authlib-injector] [" + level + "] " + message;
+		String log = "[Frex Injector] [" + level + "] " + message;
 		if (e != null) {
 			StringWriter sw = new StringWriter();
 			PrintWriter pw = new PrintWriter(sw);
@@ -93,7 +93,7 @@ public final class Logging {
 			try {
 				logfile.write(Charset.defaultCharset().encode(log + System.lineSeparator()));
 			} catch (IOException ex) {
-				out.println("[authlib-injector] [ERROR] Error writing to log file: " + ex);
+				out.println("[Frex Injector] [ERROR] Error writing to log file: " + ex);
 			}
 		}
 	}
