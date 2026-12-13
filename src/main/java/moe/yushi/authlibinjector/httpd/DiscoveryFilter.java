@@ -21,13 +21,14 @@ import static moe.yushi.authlibinjector.util.IOUtils.asBytes;
 import static moe.yushi.authlibinjector.util.IOUtils.asString;
 import static moe.yushi.authlibinjector.util.JsonUtils.asJsonObject;
 import static moe.yushi.authlibinjector.util.JsonUtils.parseJson;
-import static moe.yushi.authlibinjector.util.Logging.Level.DEBUG;
 import static moe.yushi.authlibinjector.util.Logging.log;
+import static moe.yushi.authlibinjector.util.Logging.Level.WARNING;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.util.Optional;
-import java.util.concurrent.ConcurrentHashMap;
 import moe.yushi.authlibinjector.internal.fi.iki.elonen.IHTTPSession;
 import moe.yushi.authlibinjector.internal.fi.iki.elonen.Response;
 import moe.yushi.authlibinjector.internal.fi.iki.elonen.Status;
@@ -38,16 +39,15 @@ public class DiscoveryFilter implements URLFilter {
 
 	public static final JSONObject MOJANG_DISCOVERY_JSON;
 
-	private final ConcurrentHashMap<URLProcessor, JSONObject> transformedDiscoveryJSONs = new ConcurrentHashMap<>();
+	private static final int TIMEOUT_MS = 5000;
 
 	static {
-		// Hardcode current response from discovery endpoint in case Mojang
-		// moves an endpoint to somewhere the authlib-injector filters don't
-		// recognize
+		// Keep a bundled response in case Mojang moves an endpoint to a URL
+		// that the authlib-injector filters don't recognize.
 		try (InputStream in = DiscoveryFilter.class.getResourceAsStream("/discovery_minecraftservices_com_minecraft_client.json")) {
 			MOJANG_DISCOVERY_JSON = asJsonObject(parseJson(asString(asBytes(in))));
 		} catch (IOException | UncheckedIOException e) {
-			throw new RuntimeException("Failed to load hardcoded Mojang discovery response", e);
+			throw new RuntimeException("Failed to load bundled discovery response", e);
 		}
 	}
 
@@ -57,35 +57,84 @@ public class DiscoveryFilter implements URLFilter {
 	}
 
 	@Override
-	public Optional<Response> handle(URLProcessor urlProcessor, String domain, String path, IHTTPSession session) throws IOException {
-		if (domain.equals("discovery.minecraftservices.com") && path.equals("/minecraft/client") && session.getMethod().equals("GET")) {
-		JSONObject response = transformedDiscoveryJSONs.computeIfAbsent(urlProcessor, p -> {
-			JSONObject transformed = (JSONObject) transformDiscoveryJSON(MOJANG_DISCOVERY_JSON, p);
-			log(DEBUG, "Transformed discovery JSON: " + transformed.toJSONString());
-			return transformed;
-		});
-		return Optional.of(Response.newFixedLength(Status.OK, CONTENT_TYPE_JSON, response.toJSONString()));
+	public Optional<Response> handle(URLProcessor urlProcessor, String domain, String path, IHTTPSession session) {
+		if (!canHandle(domain) || !path.equals("/minecraft/client") || !session.getMethod().equals("GET")) {
+			return Optional.empty();
 		}
-		return Optional.empty();
+
+		String query = session.getQueryParameterString();
+		String url = "https://" + domain + path + (query == null ? "" : "?" + query);
+		Optional<String> upstream = urlProcessor.explicitRoute(url);
+		JSONObject live = new JSONObject();
+		if (upstream.isPresent()) {
+			try {
+				live = fetchDiscovery(upstream.get());
+			} catch (IOException | UncheckedIOException | NumberFormatException e) {
+				log(WARNING, "Failed to fetch discovery document, using bundled endpoints", e);
+			}
+		}
+
+		JSONObject response = mergeDiscovery(MOJANG_DISCOVERY_JSON, live, urlProcessor);
+		return Optional.of(Response.newFixedLength(Status.OK, CONTENT_TYPE_JSON, response.toJSONString()));
 	}
 
-	// Returns a deep copy of the given JSON with every string value run through
-	// urlProcessor.transformURL, so any endpoint URIs are pointed at the local server.
-	private static Object transformDiscoveryJSON(Object json, URLProcessor urlProcessor) {
-		if (json instanceof JSONObject) {
-			JSONObject copy = new JSONObject();
-			((JSONObject) json).forEach((key, value) -> copy.put(key, transformDiscoveryJSON(value, urlProcessor)));
-			return copy;
-		} else if (json instanceof JSONArray) {
-			JSONArray copy = new JSONArray();
-			for (Object element : (JSONArray) json) {
-				copy.add(transformDiscoveryJSON(element, urlProcessor));
+	private static JSONObject fetchDiscovery(String url) throws IOException {
+		HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
+		connection.setConnectTimeout(TIMEOUT_MS);
+		connection.setReadTimeout(TIMEOUT_MS);
+		try {
+			int status = connection.getResponseCode();
+			if (status < 200 || status >= 300) {
+				throw new IOException("Discovery returned HTTP " + status);
 			}
-			return copy;
-		} else if (json instanceof String) {
-			return urlProcessor.transformURL((String) json).orElse((String) json);
-		} else {
-			return json;
+			try (InputStream in = connection.getInputStream()) {
+				return asJsonObject(parseJson(asString(asBytes(in))));
+			}
+		} finally {
+			connection.disconnect();
 		}
+	}
+
+	// Merge live discovery with the bundled defaults without modifying either input.
+	// Run endpoint URIs in uri and validUris through URLProcessor.transformURL,
+	// leaving unrelated strings in the response unchanged.
+	private static JSONObject mergeDiscovery(JSONObject template, JSONObject live, URLProcessor processor) {
+		JSONObject result = new JSONObject(template);
+		result.putAll(live);
+		result.replaceAll((key, value) -> {
+			Object fallback = template.get(key);
+			if (fallback != null && !fallback.getClass().isInstance(value)) {
+				value = fallback;
+			}
+			if (value instanceof JSONObject) {
+				JSONObject defaults = fallback instanceof JSONObject ? (JSONObject) fallback : new JSONObject();
+				return mergeDiscovery(defaults, (JSONObject) value, processor);
+			}
+			if ("uri".equals(key)) {
+				if (fallback instanceof String && !fallback.equals(value)
+						&& processor.explicitRoute((String) fallback).isPresent()) {
+					// Explicit routes take precedence over live discovery.
+					value = fallback;
+				}
+				return transformUri(value, processor);
+			}
+			if ("validUris".equals(key) && value instanceof JSONArray) {
+				JSONArray uris = new JSONArray();
+				for (Object uri : (JSONArray) value) {
+					uris.add(transformUri(uri, processor));
+				}
+				return uris;
+			}
+			return value;
+		});
+		return result;
+	}
+
+	private static Object transformUri(Object value, URLProcessor processor) {
+		if (value instanceof String) {
+			String uri = (String) value;
+			return processor.transformURL(uri).orElse(uri);
+		}
+		return value;
 	}
 }

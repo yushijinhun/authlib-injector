@@ -24,4 +24,13 @@ import java.util.Optional;
  */
 public interface URLRedirector {
 	Optional<String> redirect(String domain, String path);
+
+	default Optional<String> redirect(String protocol, String domain, String path) {
+		return "http".equals(protocol) || "https".equals(protocol) ? redirect(domain, path) : Optional.empty();
+	}
+
+	/** Resolve only serverRoutes entries. */
+	default Optional<String> redirectExplicit(String protocol, String domain, String path) {
+		return Optional.empty();
+	}
 }
