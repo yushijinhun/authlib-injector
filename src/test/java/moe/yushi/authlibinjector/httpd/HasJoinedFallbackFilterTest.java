@@ -103,12 +103,49 @@ public class HasJoinedFallbackFilterTest {
 	}
 
 	@Test
-	public void testDoesNotFallbackOnOtherCustomErrors() throws Exception {
+	public void testFallsBackWhenCustomAuthenticationRejectsSession() throws Exception {
 		HttpServer customServer = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
 		HttpServer fallbackServer = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
 		AtomicInteger fallbackRequests = new AtomicInteger();
 		customServer.createContext("/custom", exchange -> {
 			exchange.sendResponseHeaders(403, -1);
+			exchange.close();
+		});
+		fallbackServer.createContext("/fallback", exchange -> {
+			fallbackRequests.incrementAndGet();
+			byte[] response = "{\"id\":\"uuid\",\"name\":\"Player\"}".getBytes(StandardCharsets.UTF_8);
+			exchange.sendResponseHeaders(200, response.length);
+			exchange.getResponseBody().write(response);
+			exchange.close();
+		});
+		customServer.start();
+		fallbackServer.start();
+		try {
+			URLProcessor processor = new URLProcessor(emptyList(), (domain, path) -> Optional.empty());
+			Response response = processor.reverseProxy(
+					new GetSession("username=Player&serverId=abc"),
+					"http://127.0.0.1:" + customServer.getAddress().getPort() + "/custom",
+					"http://127.0.0.1:" + fallbackServer.getAddress().getPort() + "/fallback",
+					null);
+			try {
+				assertEquals(200, response.getStatus().getRequestStatus());
+				assertEquals(1, fallbackRequests.get());
+			} finally {
+				response.close();
+			}
+		} finally {
+			customServer.stop(0);
+			fallbackServer.stop(0);
+		}
+	}
+
+	@Test
+	public void testDoesNotFallbackOnUpstreamServerError() throws Exception {
+		HttpServer customServer = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+		HttpServer fallbackServer = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+		AtomicInteger fallbackRequests = new AtomicInteger();
+		customServer.createContext("/custom", exchange -> {
+			exchange.sendResponseHeaders(500, -1);
 			exchange.close();
 		});
 		fallbackServer.createContext("/fallback", exchange -> {
@@ -126,7 +163,7 @@ public class HasJoinedFallbackFilterTest {
 					"http://127.0.0.1:" + fallbackServer.getAddress().getPort() + "/fallback",
 					null);
 			try {
-				assertEquals(403, response.getStatus().getRequestStatus());
+				assertEquals(500, response.getStatus().getRequestStatus());
 				assertEquals(0, fallbackRequests.get());
 			} finally {
 				response.close();

@@ -57,8 +57,8 @@ Configure Minecraft server with the following JVM parameter:
     To enable proxy for your customized authentication server, see https://docs.oracle.com/javase/8/docs/technotes/guides/net/proxies.html .
 
 -Dauthlibinjector.mojangFallback={default|enabled|disabled}
-    Whether to fall back to Mojang authentication when the custom authentication server does not find a joining player.
-    When enabled, session join requests are also sent to Mojang, so it can verify a player if the custom server returns HTTP 204 for the player's hasJoined request.
+    Whether to fall back to Mojang authentication when the custom authentication server rejects a joining player.
+    When enabled, session join requests are also sent to Mojang, so it can verify a player if the custom server returns HTTP 204 or another 4xx response for the player's hasJoined request.
     The join access token is sent to Mojang, and UUIDs from the custom and Mojang authentication servers may collide in rare cases.
     Also enable this option in the JVM of clients running authlib-injector; unmodified clients already register their sessions with Mojang directly.
 
