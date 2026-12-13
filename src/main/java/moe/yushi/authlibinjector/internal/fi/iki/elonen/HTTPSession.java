@@ -83,6 +83,7 @@ class HTTPSession implements IHTTPSession {
 
 	private String uri;
 	private String method;
+	private String rawPath;
 	private String queryParameterString;
 	private Map<String, List<String>> parms;
 	private Map<String, String> headers;
@@ -168,12 +169,13 @@ class HTTPSession implements IHTTPSession {
 			if (qmi >= 0) {
 				this.queryParameterString = rawUri.substring(qmi + 1);
 				this.parms = Collections.unmodifiableMap(decodeParms(this.queryParameterString));
-				this.uri = decodePercent(rawUri.substring(0, qmi));
+				this.rawPath = rawUri.substring(0, qmi);
 			} else {
 				this.queryParameterString = null;
 				this.parms = Collections.emptyMap();
-				this.uri = decodePercent(rawUri);
+				this.rawPath = rawUri;
 			}
+			this.uri = decodePercent(rawPath);
 
 			// If there's another token, its protocol version,
 			// followed by HTTP headers.
@@ -321,6 +323,11 @@ class HTTPSession implements IHTTPSession {
 	@Override
 	public String getQueryParameterString() {
 		return this.queryParameterString;
+	}
+
+	@Override
+	public final String getRawUri() {
+		return rawPath;
 	}
 
 	@Override

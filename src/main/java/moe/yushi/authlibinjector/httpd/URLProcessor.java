@@ -31,6 +31,7 @@ import java.util.Arrays;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Optional;
@@ -44,39 +45,53 @@ import moe.yushi.authlibinjector.internal.fi.iki.elonen.NanoHTTPD;
 import moe.yushi.authlibinjector.internal.fi.iki.elonen.Response;
 import moe.yushi.authlibinjector.internal.fi.iki.elonen.Status;
 
-public class URLProcessor {
+public class URLProcessor implements AutoCloseable {
 
-	private static final Pattern URL_REGEX = Pattern.compile("^(?<protocol>https?):\\/\\/(?<domain>[^\\/]+)(?<path>\\/?.*)$");
-	private static final Pattern LOCAL_URL_REGEX = Pattern.compile("^/(?<protocol>https?)/(?<domain>[^\\/]+)(?<path>\\/.*)$");
+	private static final String HOST_PATH = "(?<domain>[a-zA-Z0-9.-]+(?::[0-9]+)?)(?<path>(?:[/#?].*)?)";
+	private static final Pattern URL_REGEX = Pattern.compile("(?<protocol>https?|wss)://" + HOST_PATH, Pattern.CASE_INSENSITIVE);
+	private static final Pattern LOCAL_URL_REGEX = Pattern.compile("/(?<protocol>https?)/" + HOST_PATH);
 
-	private List<URLFilter> filters;
-	private URLRedirector redirector;
+	private final List<URLFilter> filters;
+	private final URLRedirector redirector;
 
 	public URLProcessor(List<URLFilter> filters, URLRedirector redirector) {
 		this.filters = filters;
 		this.redirector = redirector;
 	}
 
+	static String host(String domain) {
+		int port = domain.indexOf(':');
+		return (port < 0 ? domain : domain.substring(0, port)).toLowerCase(Locale.ROOT);
+	}
+
+	Optional<String> explicitRoute(String url) {
+		Matcher matcher = URL_REGEX.matcher(url);
+		if (!matcher.matches()) {
+			return Optional.empty();
+		}
+		return redirector.redirectExplicit(matcher.group("protocol").toLowerCase(Locale.ROOT),
+				matcher.group("domain"), matcher.group("path"));
+	}
+
 	/**
-	 * Transforms the input URL(which is grabbed from the bytecode).
+	 * Transforms an input URL from bytecode or a discovery response.
 	 *
-	 * If any filter is interested in the URL, the URL will be redirected to the local HTTP server.
-	 * Otherwise, the URLRedirector will be invoked to determine whether the URL should be modified
+	 * If any filter is interested in an HTTP or HTTPS URL, the URL is redirected to the local HTTP server.
+	 * Otherwise, the URLRedirector determines whether the URL should be modified
 	 * and pointed to the customized authentication server.
-	 * If none of above happens, empty is returned.
+	 * WSS URLs go directly to the URLRedirector.
 	 *
 	 * @return the transformed URL, or empty if it doesn't need to be transformed
 	 */
 	public Optional<String> transformURL(String inputUrl) {
-		if (!inputUrl.startsWith("http")) {
-			// fast path
+		if (!inputUrl.regionMatches(true, 0, "http", 0, 4) && !inputUrl.regionMatches(true, 0, "wss", 0, 3)) {
 			return Optional.empty();
 		}
 		Matcher matcher = URL_REGEX.matcher(inputUrl);
-		if (!matcher.find()) {
+		if (!matcher.matches()) {
 			return Optional.empty();
 		}
-		String protocol = matcher.group("protocol");
+		String protocol = matcher.group("protocol").toLowerCase(Locale.ROOT);
 		String domain = matcher.group("domain");
 		String path = matcher.group("path");
 
@@ -88,19 +103,17 @@ public class URLProcessor {
 	}
 
 	private Optional<String> transform(String protocol, String domain, String path) {
-		boolean handleLocally = false;
+		if ("wss".equals(protocol)) {
+			return redirector.redirect(protocol, domain, path);
+		}
+		String host = host(domain);
 		for (URLFilter filter : filters) {
-			if (filter.canHandle(domain)) {
-				handleLocally = true;
-				break;
+			if (filter.canHandle(host)) {
+				return Optional.of("http://127.0.0.1:" + getLocalApiPort() + "/" + protocol + "/" + domain + path);
 			}
 		}
 
-		if (handleLocally) {
-			return Optional.of("http://127.0.0.1:" + getLocalApiPort() + "/" + protocol + "/" + domain + path);
-		}
-
-		return redirector.redirect(domain, path);
+		return redirector.redirect(protocol, domain, path);
 	}
 
 	private DebugApiEndpoint debugApi = new DebugApiEndpoint();
@@ -122,6 +135,16 @@ public class URLProcessor {
 		}
 	}
 
+	@Override
+	public void close() {
+		synchronized (httpdLock) {
+			if (httpd != null) {
+				httpd.stop();
+				httpd = null;
+			}
+		}
+	}
+
 	private NanoHTTPD createHttpd() {
 		final URLProcessor urlProcessor = this;
 		return new NanoHTTPD("127.0.0.1", Config.httpdPort) {
@@ -131,16 +154,18 @@ public class URLProcessor {
 					return debugApi.serve(session);
 				}
 
-				Matcher matcher = LOCAL_URL_REGEX.matcher(session.getUri());
-				if (matcher.find()) {
+				Matcher matcher = LOCAL_URL_REGEX.matcher(session.getRawUri());
+				if (matcher.matches()) {
 					String protocol = matcher.group("protocol");
 					String domain = matcher.group("domain");
-					String path = matcher.group("path");
+					String host = host(domain);
+					String rawPath = matcher.group("path");
+					String decodedPath = session.getUri().substring(matcher.start("path"));
 					for (URLFilter filter : filters) {
-						if (filter.canHandle(domain)) {
+						if (filter.canHandle(host)) {
 							Optional<Response> result;
 							try {
-								result = filter.handle(urlProcessor, domain, path, session);
+								result = filter.handle(urlProcessor, host, decodedPath, session);
 							} catch (Throwable e) {
 								log(WARNING, "An error occurred while processing request [" + session.getUri() + "]", e);
 								return Response.newFixedLength(Status.INTERNAL_ERROR, CONTENT_TYPE_TEXT, "Internal Server Error");
@@ -153,8 +178,8 @@ public class URLProcessor {
 						}
 					}
 
-					String target = redirector.redirect(domain, path)
-							.orElseGet(() -> protocol + "://" + domain + path);
+					String target = redirector.redirect(protocol, domain, rawPath)
+							.orElseGet(() -> protocol + "://" + domain + rawPath);
 					try {
 						return reverseProxy(session, target);
 					} catch (IOException e) {

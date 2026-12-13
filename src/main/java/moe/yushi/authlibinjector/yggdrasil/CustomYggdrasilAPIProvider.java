@@ -19,23 +19,26 @@ package moe.yushi.authlibinjector.yggdrasil;
 import static moe.yushi.authlibinjector.util.UUIDUtils.toUnsignedUUID;
 import java.util.UUID;
 import moe.yushi.authlibinjector.APIMetadata;
+import moe.yushi.authlibinjector.httpd.DefaultURLRedirector;
 
 public class CustomYggdrasilAPIProvider implements YggdrasilAPIProvider {
 
-	private String apiRoot;
+	private final DefaultURLRedirector redirector;
+	private final String apiRoot;
 
 	public CustomYggdrasilAPIProvider(APIMetadata configuration) {
+		this.redirector = new DefaultURLRedirector(configuration);
 		this.apiRoot = configuration.getApiRoot();
 	}
 
 	@Override
 	public String queryUUIDsByNames() {
-		return apiRoot + "api/profiles/minecraft";
+		return redirector.redirect("api.mojang.com", "/profiles/minecraft").get();
 	}
 
 	@Override
 	public String queryProfile(UUID uuid) {
-		return apiRoot + "sessionserver/session/minecraft/profile/" + toUnsignedUUID(uuid);
+		return redirector.redirect("sessionserver.mojang.com", "/session/minecraft/profile/" + toUnsignedUUID(uuid)).get();
 	}
 
 	@Override

@@ -23,26 +23,58 @@ import moe.yushi.authlibinjector.APIMetadata;
 
 public class DefaultURLRedirector implements URLRedirector {
 
-	private Map<String, String> domainMapping = new HashMap<>();
-	private String apiRoot;
+	private static final Map<String, String> LEGACY_PATHS = new HashMap<>();
 
-	public DefaultURLRedirector(APIMetadata config) {
-		initDomainMapping();
-
-		apiRoot = config.getApiRoot();
+	static {
+		LEGACY_PATHS.put("api.mojang.com", "api");
+		LEGACY_PATHS.put("authserver.mojang.com", "authserver");
+		LEGACY_PATHS.put("sessionserver.mojang.com", "sessionserver");
+		LEGACY_PATHS.put("skins.minecraft.net", "skins");
+		LEGACY_PATHS.put("api.minecraftservices.com", "minecraftservices");
 	}
 
-	private void initDomainMapping() {
-		domainMapping.put("api.mojang.com", "api");
-		domainMapping.put("authserver.mojang.com", "authserver");
-		domainMapping.put("sessionserver.mojang.com", "sessionserver");
-		domainMapping.put("skins.minecraft.net", "skins");
-		domainMapping.put("api.minecraftservices.com", "minecraftservices");
+	private final Map<String, String> routes;
+	private final String apiRoot;
+
+	public DefaultURLRedirector(APIMetadata config) {
+		routes = config.getServerRoutes();
+		apiRoot = config.getApiRoot();
 	}
 
 	@Override
 	public Optional<String> redirect(String domain, String path) {
-		String subdirectory = domainMapping.get(domain);
+		return redirect("https", domain, path);
+	}
+
+	private static boolean isHttp(String protocol) {
+		return "http".equals(protocol) || "https".equals(protocol);
+	}
+
+	@Override
+	public Optional<String> redirectExplicit(String protocol, String domain, String path) {
+		if (!isHttp(protocol) && !"wss".equals(protocol)) {
+			return Optional.empty();
+		}
+		String destination = routes.get(URLProcessor.host(domain));
+		if (destination == null) {
+			return Optional.empty();
+		}
+		if ("wss".equals(protocol)) {
+			destination = "wss:" + destination.substring(destination.indexOf("//"));
+		} else if (destination.startsWith("//")) {
+			destination = apiRoot.substring(0, apiRoot.indexOf(':') + 1) + destination;
+		}
+		return Optional.of(destination + path);
+	}
+
+	@Override
+	public Optional<String> redirect(String protocol, String domain, String path) {
+		Optional<String> explicit = redirectExplicit(protocol, domain, path);
+		if (explicit.isPresent() || !isHttp(protocol)) {
+			return explicit;
+		}
+
+		String subdirectory = LEGACY_PATHS.get(URLProcessor.host(domain));
 		if (subdirectory == null) {
 			return Optional.empty();
 		}
