@@ -261,7 +261,7 @@ Mojang 之所以这么做，可能是为了防止用户多地同时登录（仅�
 
 ### 认证服务器
 
-`<service-base>` 由 [`serverRoutes`](#路由发现) 中 `authserver.mojang.com` 的条目确定，缺少有效条目时回退到 [`<ALI>`](#api-地址指示ali)`/authserver`。
+`<service-base>` 由 [`serverRoutes`](#路由发现) 中 `authserver.mojang.com` 的条目确定，缺少有效条目时回退到 <code><a href="#api-地址指示ali">&lt;ALI&gt;</a>/authserver</code>。
 
 #### 登录
 `POST <service-base>/authenticate`
@@ -407,7 +407,7 @@ Mojang 之所以这么做，可能是为了防止用户多地同时登录（仅�
 
 ### 会话服务器
 
-`<service-base>` 由 [`serverRoutes`](#路由发现) 中 `sessionserver.mojang.com` 的条目确定，缺少有效条目时回退到 [`<ALI>`](#api-地址指示ali)`/sessionserver`。
+`<service-base>` 由 [`serverRoutes`](#路由发现) 中 `sessionserver.mojang.com` 的条目确定，缺少有效条目时回退到 <code><a href="#api-地址指示ali">&lt;ALI&gt;</a>/sessionserver</code>。
 
 ![Minecraft 玩家进服原理](mc入服原理.svg?sanitize=true)
 
@@ -493,7 +493,7 @@ Mojang 之所以这么做，可能是为了防止用户多地同时登录（仅�
 
 ### 账户服务器
 
-`<service-base>` 由 [`serverRoutes`](#路由发现) 中 `api.mojang.com` 的条目确定，缺少有效条目时回退到 [`<ALI>`](#api-地址指示ali)`/api`。
+`<service-base>` 由 [`serverRoutes`](#路由发现) 中 `api.mojang.com` 的条目确定，缺少有效条目时回退到 <code><a href="#api-地址指示ali">&lt;ALI&gt;</a>/api</code>。
 
 #### 按名称批量查询角色
 `POST <service-base>/profiles/minecraft`
@@ -560,7 +560,7 @@ DELETE <service-base>/user/profile/{uuid}/{textureType}
 
 ### Minecraft 服务
 
-`<service-base>` 由 [`serverRoutes`](#路由发现) 中 `api.minecraftservices.com` 的条目确定，缺少有效条目时回退到 [`<ALI>`](#api-地址指示ali)`/minecraftservices`。
+`<service-base>` 由 [`serverRoutes`](#路由发现) 中 `api.minecraftservices.com` 的条目确定，缺少有效条目时回退到 <code><a href="#api-地址指示ali">&lt;ALI&gt;</a>/minecraftservices</code>。
 
 #### 玩家证书
 `POST <service-base>/player/certificates`
@@ -573,9 +573,10 @@ DELETE <service-base>/user/profile/{uuid}/{textureType}
 ### API 地址指示（ALI）
 API 地址指示（API Location Indication，简称 ALI）是一个 HTTP 响应头字段 `X-Authlib-Injector-API-Location`，起到服务发现的作用。ALI 的值为相对 URL 或绝对 URL，它指向与当前页面相关联的 Yggdrasil API。
 
-使用 ALI 后，用户只需输入一个与 Yggdrasil API 相关联的地址即可，不必输入真正的 API 地址。例如，`https://skin.example.com/api/yggdrasil/` 可以被简化为 `skin.example.com`。支持 ALI 的启动器会请求 `(https://)skin.example.com`，识别响应中的 ALI 头字段，并根据它找到真正的 API 地址。
+例如，启动器请求 `https://skin.example.com` 时，若 ALI 为 `/api/yggdrasil/`，则将其解析为 `https://skin.example.com/api/yggdrasil/`。
 
 皮肤站可以在首页，或在全站启用 ALI。启用 ALI 的方法为在 HTTP 响应中添加 `X-Authlib-Injector-API-Location` 头字段，例如：
+
 ```
 X-Authlib-Injector-API-Location: /api/yggdrasil/  # 使用相对 URL
 X-Authlib-Injector-API-Location: https://skin.example.com/api/yggdrasil/  # 亦可使用绝对 URL，支持跨域
@@ -583,10 +584,10 @@ X-Authlib-Injector-API-Location: https://skin.example.com/api/yggdrasil/  # 亦�
 
 当一个页面的 ALI 指向其本身时，这个 ALI 会被忽略。
 
-接口路径中的 `<ALI>` 表示最终使用的 API 地址；如果响应带有 ALI 头字段，则先解析该字段。例如，API 地址为 `https://skin.example.com/api/yggdrasil/` 时，`<ALI>/authserver` 表示 `https://skin.example.com/api/yggdrasil/authserver`。
+接口路径中的 <code><a href="#api-地址指示ali">&lt;ALI&gt;</a></code> 表示解析 ALI 头字段得到的 API 根 URL。若响应中没有该字段，则使用配置的 URL。
 
 ### API 元数据获取
-`GET (API 地址)`
+<code>GET <a href="#api-地址指示ali">&lt;ALI&gt;</a></code>
 
 响应格式：
 ```javascript
@@ -622,24 +623,22 @@ Minecraft 仅会从白名单中的域名下载材质。如果材质 URL 的域�
 * 特殊规则 `*` 匹配任意域名。当 `skinDomains` 包含该规则时，白名单被禁用，即允许从任意域名加载材质。
 
 #### 路由发现
-可选字段 `serverRoutes` 用于为各个主机指定替换目标。
+可选的 `serverRoutes` 对象将源主机名映射到服务基地址。
 
 ##### 旧式发现
-当没有匹配的有效 `serverRoutes` 条目时，在 `<ALI>` 后拼接该服务的旧式路径即可得到备用的服务基地址。
+HTTP 和 HTTPS 请求没有匹配的有效 `serverRoutes` 条目时，先去掉 [ALI](#api-地址指示ali) 末尾的斜杠，再拼接下表中的对应路径。
 
-| 源主机 | API 地址下的旧式服务路径 |
+| 源主机 | [ALI](#api-地址指示ali) 下的旧式路径 |
 | --- | --- |
 | `api.mojang.com` | `/api` |
 | `authserver.mojang.com` | `/authserver` |
 | `sessionserver.mojang.com` | `/sessionserver` |
 | `api.minecraftservices.com` | `/minecraftservices` |
 
-旧式发现仅适用于已有服务。API 地址下的路由保留给旧式发现。新路由必须通过 `serverRoutes` 发现。
-
-强烈建议服务端继续支持旧式发现，以便于未实现 `serverRoutes` 的客户端。
+建议服务端保留这些路径以兼容旧版客户端。新服务必须通过 `serverRoutes` 指定路由。
 
 ##### 允许的域名
-`serverRoutes` 的键被限制在一个固定的域名集合内。客户端仅认可键为以下之一的条目：
+键只能是以下主机名。
 
 * `api.mojang.com`
 * `authserver.mojang.com`
@@ -658,13 +657,18 @@ Minecraft 仅会从白名单中的域名下载材质。如果材质 URL 的域�
 
 每个键必须是[允许的域名](#允许的域名)之一，且仅包含主机名。匹配请求主机名时不区分大小写，并忽略请求端口。
 
-每个值必须是形如 `//host[:port][/base-path]` 的网络路径引用。端口和基础路径可省略。值不得包含末尾斜杠、用户信息、查询字符串或片段。
+每个值必须是形如 `//host[:port][/base-path]` 的网络路径引用或绝对 URL。端口和基础路径可省略。值不得以斜杠结尾，也不得包含用户信息、查询字符串或片段。
 
-客户端根据请求的协议选择目标协议。`http` 和 `https` 均使用 `https`，`wss` 保持为 `wss`。加上该协议后的目标就是[接口说明](#yggdrasil-api)中的 `<service-base>`。客户端在其后拼接原请求路径，并保留查询字符串。
+对于 HTTP 和 HTTPS 请求，以 `//` 开头的目标继承解析后的 [ALI](#api-地址指示ali) 所用的协议。绝对 URL 保留自身的协议。
+
+解析后的目标即为[接口说明](#yggdrasil-api)中的 `<service-base>`。客户端在其后拼接原请求的路径，并保留查询字符串。
+
+以下示例假设 [ALI](#api-地址指示ali) 为 `http://example.com/api`。
 
 | 请求 URL | `serverRoutes` 中的替换目标 | 重写后的 URL |
 | --- | --- | --- |
-| `http://api.minecraftservices.com/player/certificates` | `//services.example.com/foo/bar` | `https://services.example.com/foo/bar/player/certificates` |
+| `https://api.mojang.com/profiles/minecraft` | `//example.com/account` | `http://example.com/account/profiles/minecraft` |
+| `http://api.minecraftservices.com/publickeys` | `https://example.com/services` | `https://example.com/services/publickeys` |
 | `wss://signaling-afd.franchise.minecraft-services.net` | `//signaling.example.com` | `wss://signaling.example.com` |
 
 客户端逐条忽略无效条目，并在适用时回退到[旧式发现](#旧式发现)。
@@ -720,7 +724,7 @@ Minecraft 仅会从白名单中的域名下载材质。如果材质 URL 的域�
     "serverRoutes": {
         "authserver.mojang.com": "//skin.example.com/api/yggdrasil/authserver",
         "sessionserver.mojang.com": "//session.example.com",
-        "api.mojang.com": "//account.example.com:8443",
+        "api.mojang.com": "https://account.example.com:8443",
         "api.minecraftservices.com": "//services.example.com/foo/bar",
         "discovery.minecraftservices.com": "//skin.example.com/api/discovery",
         "signaling-afd.franchise.minecraft-services.net": "//signaling.example.com"

@@ -260,7 +260,7 @@ Of course, even if we want to implement the temporarily invalid state, we do not
 
 ### Authentication Server
 
-The `<service-base>` comes from the `authserver.mojang.com` entry in [`serverRoutes`](#route-discovery), falling back to [`<ALI>`](#api-location-indication-ali)`/authserver`.
+The `<service-base>` comes from the `authserver.mojang.com` entry in [`serverRoutes`](#route-discovery), falling back to <code><a href="#api-location-indication-ali">&lt;ALI&gt;</a>/authserver</code>.
 
 #### Login
 `POST <service-base>/authenticate`
@@ -406,7 +406,7 @@ If the operation is successful, the server should return HTTP status `204 No Con
 
 ### Session Server
 
-The `<service-base>` comes from the `sessionserver.mojang.com` entry in [`serverRoutes`](#route-discovery), falling back to [`<ALI>`](#api-location-indication-ali)`/sessionserver`.
+The `<service-base>` comes from the `sessionserver.mojang.com` entry in [`serverRoutes`](#route-discovery), falling back to <code><a href="#api-location-indication-ali">&lt;ALI&gt;</a>/sessionserver</code>.
 
 ![Minecraft Server Authentication Flow](mc-server-authentication-flow.svg)
 
@@ -492,7 +492,7 @@ If the profile does not exist, the server should return HTTP status `204 No Cont
 
 ### Account Server
 
-The `<service-base>` comes from the `api.mojang.com` entry in [`serverRoutes`](#route-discovery), falling back to [`<ALI>`](#api-location-indication-ali)`/api`.
+The `<service-base>` comes from the `api.mojang.com` entry in [`serverRoutes`](#route-discovery), falling back to <code><a href="#api-location-indication-ali">&lt;ALI&gt;</a>/api</code>.
 
 #### Batch Query Profiles by Name
 `POST <service-base>/profiles/minecraft`
@@ -559,7 +559,7 @@ After clearing the texture, the texture of that type will revert to default.
 
 ### Minecraft Services
 
-The `<service-base>` comes from the `api.minecraftservices.com` entry in [`serverRoutes`](#route-discovery), falling back to [`<ALI>`](#api-location-indication-ali)`/minecraftservices`.
+The `<service-base>` comes from the `api.minecraftservices.com` entry in [`serverRoutes`](#route-discovery), falling back to <code><a href="#api-location-indication-ali">&lt;ALI&gt;</a>/minecraftservices</code>.
 
 #### Player Certificates
 `POST <service-base>/player/certificates`
@@ -572,7 +572,7 @@ The following APIs are designed to facilitate automatic configuration for authli
 ### API Location Indication (ALI)
 API Location Indication (ALI) is an HTTP response header field `X-Authlib-Injector-API-Location`, which serves the purpose of service discovery. The value of ALI is a relative URL or an absolute URL, pointing to the Yggdrasil API associated with the current page.
 
-By using ALI, users only need to enter an address associated with the Yggdrasil API, without inputting the actual API address. For example, `https://skin.example.com/api/yggdrasil/` can be simplified to `skin.example.com`. Launchers supporting ALI will request `(https://)skin.example.com`, recognize the ALI header field in the response, and find the real API address based on it.
+For example, a launcher requesting `https://skin.example.com` resolves an ALI of `/api/yggdrasil/` to `https://skin.example.com/api/yggdrasil/`.
 
 Skin sites can enable ALI on the homepage or site-wide. The method to enable ALI is to add the `X-Authlib-Injector-API-Location` header field to the HTTP response, for example:
 
@@ -583,10 +583,10 @@ X-Authlib-Injector-API-Location: https://skin.example.com/api/yggdrasil/  # Abso
 
 When a page's ALI points to itself, this ALI will be ignored.
 
-In endpoint paths, `<ALI>` denotes the effective API Location after resolving the ALI header, if present. For example, an API Location of `https://skin.example.com/api/yggdrasil/` gives `<ALI>/authserver` as `https://skin.example.com/api/yggdrasil/authserver`.
+In endpoint paths, <code><a href="#api-location-indication-ali">&lt;ALI&gt;</a></code> denotes the API root URL obtained by resolving the ALI header, or the configured URL if the header is absent.
 
 ### API Metadata Retrieval
-`GET (API Location)`
+<code>GET <a href="#api-location-indication-ali">&lt;ALI&gt;</a></code>
 
 Response Format:
 ```javascript
@@ -622,24 +622,22 @@ The texture whitelist defaults to include two rules: `.minecraft.net` and `.moja
 * The special rule `*` matches any domain. When `skinDomains` contains this rule, the whitelist is disabled, and textures can be loaded from any domain.
 
 #### Route Discovery
-The optional `serverRoutes` field advertises replacement destinations for individual hosts.
+The optional `serverRoutes` object maps source hosts to service bases.
 
 ##### Legacy Discovery
-When there is no valid matching `serverRoutes` entry, append the service’s legacy path to `<ALI>` to obtain its fallback base.
+For HTTP and HTTPS requests without a valid `serverRoutes` entry, strip any trailing slash from the [ALI](#api-location-indication-ali) and append the path listed below.
 
-| Source host | Legacy service path under the API Location |
+| Source host | Legacy path under [ALI](#api-location-indication-ali) |
 | --- | --- |
 | `api.mojang.com` | `/api` |
 | `authserver.mojang.com` | `/authserver` |
 | `sessionserver.mojang.com` | `/sessionserver` |
 | `api.minecraftservices.com` | `/minecraftservices` |
 
-Legacy discovery is limited to its existing services. The API Location is reserved for legacy routes. New routes must be discovered through `serverRoutes`.
-
-Servers are strongly recommended to continue supporting legacy discovery for the benefit of clients that do not implement `serverRoutes`.
+Servers should retain these paths for older clients. New services must use `serverRoutes`.
 
 ##### Allowed Domains
-The keys of `serverRoutes` are limited to a fixed set of domains. A client only honors entries whose key is one of the following:
+Only the following hostnames are valid keys.
 
 * `api.mojang.com`
 * `authserver.mojang.com`
@@ -658,13 +656,18 @@ An entry with any other key is ignored. The list of allowed domains is subject t
 
 Each key must be a bare host from the [allowed domains](#allowed-domains). Match the request host case-insensitively, ignoring its port.
 
-Each value must be a network-path reference of the form `//host[:port][/base-path]`. The port and base path are optional. The value must omit a trailing slash, user information, query, and fragment.
+Each value must be a network-path reference of the form `//host[:port][/base-path]` or an absolute URL. The port and base path are optional. The value must omit a trailing slash, user information, query, and fragment.
 
-The client chooses the destination scheme from the request scheme. Both `http` and `https` become `https`, and `wss` stays `wss`. The destination with that scheme is the `<service-base>` used in the [endpoint reference](#yggdrasil-api). The client appends the original request path and preserves the query string.
+For HTTP and HTTPS requests, a destination beginning with `//` inherits the scheme of the resolved [ALI](#api-location-indication-ali). An absolute URL keeps its own scheme.
+
+The resolved destination is the `<service-base>` used in the [endpoint reference](#yggdrasil-api). The client appends the original request path and preserves the query string.
+
+These examples use `http://example.com/api` as the [ALI](#api-location-indication-ali).
 
 | Request URL | Destination in `serverRoutes` | Rewritten URL |
 | --- | --- | --- |
-| `http://api.minecraftservices.com/player/certificates` | `//services.example.com/foo/bar` | `https://services.example.com/foo/bar/player/certificates` |
+| `https://api.mojang.com/profiles/minecraft` | `//example.com/account` | `http://example.com/account/profiles/minecraft` |
+| `http://api.minecraftservices.com/publickeys` | `https://example.com/services` | `https://example.com/services/publickeys` |
 | `wss://signaling-afd.franchise.minecraft-services.net` | `//signaling.example.com` | `wss://signaling.example.com` |
 
 The client ignores invalid entries individually and uses [legacy discovery](#legacy-discovery) where available.
@@ -719,7 +722,7 @@ The type of the `links` field is an object, which can contain:
     "serverRoutes": {
         "authserver.mojang.com": "//skin.example.com/api/yggdrasil/authserver",
         "sessionserver.mojang.com": "//session.example.com",
-        "api.mojang.com": "//account.example.com:8443",
+        "api.mojang.com": "https://account.example.com:8443",
         "api.minecraftservices.com": "//services.example.com/foo/bar",
         "discovery.minecraftservices.com": "//skin.example.com/api/discovery",
         "signaling-afd.franchise.minecraft-services.net": "//signaling.example.com"
