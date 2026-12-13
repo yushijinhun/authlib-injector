@@ -179,13 +179,18 @@ public class URLProcessor {
 
 		HttpURLConnection conn = openConnection(session, url, null);
 		int responseCode = conn.getResponseCode();
-		if (fallback != null && responseCode == Status.NO_CONTENT.getRequestStatus()) {
+		if (fallback != null && isAuthenticationRejected(responseCode)) {
 			conn.disconnect();
 			String fallbackUrl = session.getQueryParameterString() == null ? fallback : fallback + "?" + session.getQueryParameterString();
-			log(INFO, "Custom authentication did not find the session; trying Mojang authentication");
+			log(INFO, "Custom authentication rejected the session with HTTP " + responseCode + "; trying Mojang authentication");
 			conn = openConnection(session, fallbackUrl, fallbackProxy);
 		}
 		return responseFromConnection(conn);
+	}
+
+	private static boolean isAuthenticationRejected(int responseCode) {
+		return responseCode == Status.NO_CONTENT.getRequestStatus()
+				|| (responseCode >= 400 && responseCode < 500);
 	}
 
 	Response reverseProxyJoin(IHTTPSession session, String upstream, String fallback, Proxy fallbackProxy) throws IOException {
