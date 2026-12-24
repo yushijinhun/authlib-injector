@@ -65,7 +65,7 @@ public class ServerRoutesTest {
 					processor.transformURL("http://" + host + ":8080" + path).get());
 			assertEquals("http://example.com:8443/base?q", processor.transformURL("https://" + host + "?q").get());
 			assertEquals("wss://example.com:8443/base", processor.transformURL("wss://" + host).get());
-			assertFalse(processor.transformURL("ws://" + host).isPresent());
+			assertEquals("ws://example.com:8443/base", processor.transformURL("ws://" + host).get());
 			assertFalse(processor.transformURL("https://" + host + ".example.com").isPresent());
 		}
 	}
@@ -82,7 +82,9 @@ public class ServerRoutesTest {
 				for (String protocol : new String[] { "http", "https" }) {
 					assertEquals(expected, redirector.redirect(protocol, "api.mojang.com", "/path?q").get());
 				}
-				assertEquals("wss://example.com:8443/base/ws", redirector.redirect("wss", "api.mojang.com", "/ws").get());
+				for (String protocol : new String[] { "ws", "wss" }) {
+					assertEquals(protocol + "://example.com:8443/base/ws", redirector.redirect(protocol, "api.mojang.com", "/ws").get());
+				}
 			}
 		}
 	}
@@ -91,8 +93,9 @@ public class ServerRoutesTest {
 	public void invalidEntriesAreIndependent() {
 		JSONObject routes = new JSONObject();
 		routes.put("api.mojang.com", "//account.example.com");
-		for (String key : new String[] { "example.com", "skins.minecraft.net", "api.mojang.com:80",
-				"*.mojang.com", "https://api.mojang.com", "api.mojang.com/path" }) {
+		for (String key : new String[] { "example.com", "skins.minecraft.net", "*.mojang.com", "api.mojang.com/path",
+				"https://api.mojang.com/", "ftp://api.mojang.com", "//api.mojang.com",
+				"api.mojang.com:", "api.mojang.com:0", "api.mojang.com:080", "api.mojang.com:65536", "https://example.com:443" }) {
 			routes.put(key, "//ignored.example.com");
 		}
 		for (Object bad : new Object[] { null, 2, false, new JSONObject(),
@@ -111,6 +114,51 @@ public class ServerRoutesTest {
 		for (String value : new String[] { "null", "[]", "true" }) {
 			assertTrue(APIMetadata.parse(ROOT, "{\"serverRoutes\":" + value + "}").getServerRoutes().isEmpty());
 		}
+	}
+
+	@Test
+	public void schemeAndPortQualifiedKeys() {
+		String host = "sessionserver.mojang.com";
+		JSONObject routes = new JSONObject();
+		routes.put(host, "//bare.example.com");
+		routes.put(host + ":8080", "//port.example.com");
+		routes.put("HTTPS://" + host.toUpperCase(), "//scheme.example.com");
+		routes.put("wss://" + host + ":1234", "//both.example.com");
+		routes.put("http://" + host + ":443", "//http443.example.com");
+		URLProcessor processor = new URLProcessor(emptyList(), new DefaultURLRedirector(metadata(routes)));
+		assertEquals(5, metadata(routes).getServerRoutes().size());
+		assertEquals("http://scheme.example.com/a", processor.transformURL("https://" + host + "/a").get());
+		assertEquals("http://scheme.example.com/a", processor.transformURL("https://" + host + ":443/a").get());
+		assertEquals("http://port.example.com/a", processor.transformURL("https://" + host + ":8080/a").get());
+		assertEquals("http://bare.example.com/a", processor.transformURL("https://" + host + ":9090/a").get());
+		assertEquals("http://port.example.com/a", processor.transformURL("http://" + host + ":8080/a").get());
+		assertEquals("http://bare.example.com/a", processor.transformURL("http://" + host + "/a").get());
+		assertEquals("http://http443.example.com/a", processor.transformURL("http://" + host + ":0443/a").get());
+		assertEquals("wss://both.example.com/ws", processor.transformURL("wss://" + host + ":1234/ws").get());
+		assertEquals("wss://port.example.com/ws", processor.transformURL("wss://" + host + ":8080/ws").get());
+		assertEquals("wss://bare.example.com/ws", processor.transformURL("wss://" + host + "/ws").get());
+
+		JSONObject wssOnly = new JSONObject();
+		wssOnly.put("wss://" + host, "//ws.example.com");
+		DefaultURLRedirector redirector = new DefaultURLRedirector(metadata(wssOnly));
+		assertEquals("wss://ws.example.com", redirector.redirect("wss", host, "").get());
+		assertFalse(redirector.redirect("wss", host + ":1234", "").isPresent());
+		assertFalse(redirector.redirect("ws", host, "").isPresent());
+		assertEquals(ROOT + "sessionserver/a", redirector.redirect("https", host, "/a").get());
+
+		JSONObject wsOnly = new JSONObject();
+		wsOnly.put("ws://" + host, "//ws.example.com");
+		redirector = new DefaultURLRedirector(metadata(wsOnly));
+		assertEquals("ws://ws.example.com", redirector.redirect("ws", host, "").get());
+		assertEquals("ws://ws.example.com", redirector.redirect("ws", host + ":80", "").get());
+		assertFalse(redirector.redirect("wss", host, "").isPresent());
+
+		JSONObject httpsOnly = new JSONObject();
+		httpsOnly.put("https://" + host, "//https.example.com");
+		redirector = new DefaultURLRedirector(metadata(httpsOnly));
+		assertEquals("http://https.example.com/a", redirector.redirect("https", host, "/a").get());
+		assertEquals(ROOT + "sessionserver/a", redirector.redirect("http", host, "/a").get());
+		assertEquals(ROOT + "sessionserver/a", redirector.redirect("https", host + ":8080", "/a").get());
 	}
 
 	@Test
@@ -225,9 +273,9 @@ public class ServerRoutesTest {
 		}
 
 		@Test
-		void forwardsRawPathAndQuery() throws IOException {
+		void reencodesPathAndForwardsRawQuery() throws IOException {
 			String other = processor.transformURL("https://DISCOVERY.minecraftservices.com:90/a%2Fb+c?q=%26").get();
-			assertEquals("/base/a%2Fb+c?q=%26", asString(http("GET", other)));
+			assertEquals("/base/a/b%20c?q=%26", asString(http("GET", other)));
 		}
 	}
 }

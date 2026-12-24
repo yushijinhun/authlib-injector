@@ -52,19 +52,34 @@ public class DefaultURLRedirector implements URLRedirector {
 
 	@Override
 	public Optional<String> redirectExplicit(String protocol, String domain, String path) {
-		if (!isHttp(protocol) && !"wss".equals(protocol)) {
+		if (!isHttp(protocol) && !URLProcessor.isWebSocket(protocol)) {
 			return Optional.empty();
 		}
-		String destination = routes.get(URLProcessor.host(domain));
+		String destination = lookup(protocol, domain);
 		if (destination == null) {
 			return Optional.empty();
 		}
-		if ("wss".equals(protocol)) {
-			destination = "wss:" + destination.substring(destination.indexOf("//"));
+		if (URLProcessor.isWebSocket(protocol)) {
+			destination = protocol + ":" + destination.substring(destination.indexOf("//"));
 		} else if (destination.startsWith("//")) {
 			destination = apiRoot.substring(0, apiRoot.indexOf(':') + 1) + destination;
 		}
 		return Optional.of(destination + path);
+	}
+
+	private String lookup(String protocol, String domain) {
+		String host = URLProcessor.host(domain);
+		int colon = domain.indexOf(':');
+		String port = colon < 0
+				? String.valueOf(APIMetadata.defaultPort(protocol))
+				: domain.substring(colon + 1).replaceFirst("^0+(?=.)", "");
+		for (String key : new String[] { protocol + "://" + host + ":" + port, host + ":" + port, host }) {
+			String destination = routes.get(key);
+			if (destination != null) {
+				return destination;
+			}
+		}
+		return null;
 	}
 
 	@Override

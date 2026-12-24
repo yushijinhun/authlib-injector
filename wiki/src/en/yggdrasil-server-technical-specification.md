@@ -260,7 +260,7 @@ Of course, even if we want to implement the temporarily invalid state, we do not
 
 ### Authentication Server
 
-The `<service-base>` comes from the `authserver.mojang.com` entry in [`serverRoutes`](#route-discovery), falling back to <code><a href="#api-location-indication-ali">&lt;ALI&gt;</a>/authserver</code>.
+The `<service-base>` comes from the [`serverRoutes`](#route-discovery) entry matching `https://authserver.mojang.com`, falling back to <code><a href="#api-location-indication-ali">&lt;ALI&gt;</a>/authserver</code>.
 
 #### Login
 `POST <service-base>/authenticate`
@@ -406,7 +406,7 @@ If the operation is successful, the server should return HTTP status `204 No Con
 
 ### Session Server
 
-The `<service-base>` comes from the `sessionserver.mojang.com` entry in [`serverRoutes`](#route-discovery), falling back to <code><a href="#api-location-indication-ali">&lt;ALI&gt;</a>/sessionserver</code>.
+The `<service-base>` comes from the [`serverRoutes`](#route-discovery) entry matching `https://sessionserver.mojang.com`, falling back to <code><a href="#api-location-indication-ali">&lt;ALI&gt;</a>/sessionserver</code>.
 
 ![Minecraft Server Authentication Flow](mc-server-authentication-flow.svg)
 
@@ -492,7 +492,7 @@ If the profile does not exist, the server should return HTTP status `204 No Cont
 
 ### Account Server
 
-The `<service-base>` comes from the `api.mojang.com` entry in [`serverRoutes`](#route-discovery), falling back to <code><a href="#api-location-indication-ali">&lt;ALI&gt;</a>/api</code>.
+The `<service-base>` comes from the [`serverRoutes`](#route-discovery) entry matching `https://api.mojang.com`, falling back to <code><a href="#api-location-indication-ali">&lt;ALI&gt;</a>/api</code>.
 
 #### Batch Query Profiles by Name
 `POST <service-base>/profiles/minecraft`
@@ -559,7 +559,7 @@ After clearing the texture, the texture of that type will revert to default.
 
 ### Minecraft Services
 
-The `<service-base>` comes from the `api.minecraftservices.com` entry in [`serverRoutes`](#route-discovery), falling back to <code><a href="#api-location-indication-ali">&lt;ALI&gt;</a>/minecraftservices</code>.
+The `<service-base>` comes from the [`serverRoutes`](#route-discovery) entry matching `https://api.minecraftservices.com`, falling back to <code><a href="#api-location-indication-ali">&lt;ALI&gt;</a>/minecraftservices</code>.
 
 #### Player Certificates
 `POST <service-base>/player/certificates`
@@ -622,10 +622,10 @@ The texture whitelist defaults to include two rules: `.minecraft.net` and `.moja
 * The special rule `*` matches any domain. When `skinDomains` contains this rule, the whitelist is disabled, and textures can be loaded from any domain.
 
 #### Route Discovery
-The optional `serverRoutes` object maps source hosts to service bases.
+The optional `serverRoutes` object maps source hosts, optionally qualified with a scheme and port, to service bases.
 
 ##### Legacy Discovery
-For HTTP and HTTPS requests without a valid `serverRoutes` entry, strip any trailing slash from the [ALI](#api-location-indication-ali) and append the path listed below.
+For HTTP and HTTPS requests without a matching valid `serverRoutes` entry, strip any trailing slash from the [ALI](#api-location-indication-ali) and append the path listed below.
 
 | Source host | Legacy path under [ALI](#api-location-indication-ali) |
 | --- | --- |
@@ -637,7 +637,7 @@ For HTTP and HTTPS requests without a valid `serverRoutes` entry, strip any trai
 Servers should retain these paths for older clients. New services must use `serverRoutes`.
 
 ##### Allowed Domains
-Only the following hostnames are valid keys.
+The host in each key must be one of the following.
 
 * `api.mojang.com`
 * `authserver.mojang.com`
@@ -649,26 +649,43 @@ Only the following hostnames are valid keys.
 * `pc.realms.minecraft.net`
 * `www.minecraft.net`
 
-An entry with any other key is ignored. The list of allowed domains is subject to change in the future.
+An entry with any other host is ignored. The list of allowed domains is subject to change in the future.
 
 ##### Format
-`serverRoutes` is a JSON object mapping source hosts to replacement destinations. Each entry applies to HTTP, HTTPS, and WSS requests to its host, regardless of path. Duplicate keys are undefined and should not be emitted.
+`serverRoutes` is a JSON object mapping keys to replacement destinations.
 
-Each key must be a bare host from the [allowed domains](#allowed-domains). Match the request host case-insensitively, ignoring its port.
+Each key has the form `[scheme://]host[:port]`. Only `host` is required. A key must not contain a path, not even a trailing slash.
+
+* `host` must be one of the [allowed domains](#allowed-domains).
+* `scheme`, if present, must be `http`, `https`, `ws`, or `wss`, and limits the entry to requests with that scheme. A key without a scheme applies to requests with any of these schemes.
+* `port`, if present, must be a decimal number from 1 to 65535 without leading zeros, and limits the entry to requests to that port. If a key has a scheme but no port, or a request has no explicit port, the default port of the scheme is used: 80 for `http` and `ws`, 443 for `https` and `wss`. A key with neither a scheme nor a port applies to any port.
+
+Keys are case-insensitive. `https://host` and `https://host:443` are the same key. The behavior of duplicate keys is undefined, and servers should not emit them.
+
+When more than one entry matches a request, the client uses the first match in this order:
+
+1. `scheme://host:port`, including keys whose port is implied by the scheme
+2. `host:port`
+3. `host`
 
 Each value must be a network-path reference of the form `//host[:port][/base-path]` or an absolute URL. The port and base path are optional. The value must omit a trailing slash, user information, query, and fragment.
 
 For HTTP and HTTPS requests, a destination beginning with `//` inherits the scheme of the resolved [ALI](#api-location-indication-ali). An absolute URL keeps its own scheme.
 
+WS and WSS requests keep their own scheme and use the authority and path of the destination. When the resolved scheme of the destination is `http`, a client may use `ws` for a WSS request.
+
 The resolved destination is the `<service-base>` used in the [endpoint reference](#yggdrasil-api). The client appends the original request path and preserves the query string.
 
 These examples use `http://example.com/api` as the [ALI](#api-location-indication-ali).
 
-| Request URL | Destination in `serverRoutes` | Rewritten URL |
-| --- | --- | --- |
-| `https://api.mojang.com/profiles/minecraft` | `//example.com/account` | `http://example.com/account/profiles/minecraft` |
-| `http://api.minecraftservices.com/publickeys` | `https://example.com/services` | `https://example.com/services/publickeys` |
-| `wss://signaling-afd.franchise.minecraft-services.net` | `//signaling.example.com` | `wss://signaling.example.com` |
+| Request URL | Key in `serverRoutes` | Destination | Rewritten URL |
+| --- | --- | --- | --- |
+| `https://api.mojang.com/profiles/minecraft` | `api.mojang.com` | `//example.com/account` | `http://example.com/account/profiles/minecraft` |
+| `http://api.minecraftservices.com/publickeys` | `api.minecraftservices.com` | `https://example.com/services` | `https://example.com/services/publickeys` |
+| `wss://signaling-afd.franchise.minecraft-services.net` | `signaling-afd.franchise.minecraft-services.net` | `//signaling.example.com` | `wss://signaling.example.com` |
+| `wss://sessionserver.mojang.com:1234/ws` | `wss://sessionserver.mojang.com:1234` | `//ws.example.com` | `wss://ws.example.com/ws` |
+| `ws://sessionserver.mojang.com/ws` | `ws://sessionserver.mojang.com` | `//ws.example.com` | `ws://ws.example.com/ws` |
+| `https://sessionserver.mojang.com:1234/ws` | `sessionserver.mojang.com` | `//session.example.com` | `http://session.example.com/ws` |
 
 The client ignores invalid entries individually and uses [legacy discovery](#legacy-discovery) where available.
 
@@ -725,7 +742,8 @@ The type of the `links` field is an object, which can contain:
         "api.mojang.com": "https://account.example.com:8443",
         "api.minecraftservices.com": "//services.example.com/foo/bar",
         "discovery.minecraftservices.com": "//skin.example.com/api/discovery",
-        "signaling-afd.franchise.minecraft-services.net": "//signaling.example.com"
+        "signaling-afd.franchise.minecraft-services.net": "//signaling.example.com",
+        "wss://sessionserver.mojang.com:1234": "//ws.example.com"
     },
     "skinDomains": [
         "example.com",

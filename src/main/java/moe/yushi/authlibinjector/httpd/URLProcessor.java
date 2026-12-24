@@ -26,6 +26,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.net.URL;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -48,7 +50,7 @@ import moe.yushi.authlibinjector.internal.fi.iki.elonen.Status;
 public class URLProcessor implements AutoCloseable {
 
 	private static final String HOST_PATH = "(?<domain>[a-zA-Z0-9.-]+(?::[0-9]+)?)(?<path>(?:[/#?].*)?)";
-	private static final Pattern URL_REGEX = Pattern.compile("(?<protocol>https?|wss)://" + HOST_PATH, Pattern.CASE_INSENSITIVE);
+	private static final Pattern URL_REGEX = Pattern.compile("(?<protocol>https?|wss?)://" + HOST_PATH, Pattern.CASE_INSENSITIVE);
 	private static final Pattern LOCAL_URL_REGEX = Pattern.compile("/(?<protocol>https?)/" + HOST_PATH);
 
 	private final List<URLFilter> filters;
@@ -62,6 +64,10 @@ public class URLProcessor implements AutoCloseable {
 	static String host(String domain) {
 		int port = domain.indexOf(':');
 		return (port < 0 ? domain : domain.substring(0, port)).toLowerCase(Locale.ROOT);
+	}
+
+	static boolean isWebSocket(String protocol) {
+		return "ws".equals(protocol) || "wss".equals(protocol);
 	}
 
 	Optional<String> explicitRoute(String url) {
@@ -79,12 +85,12 @@ public class URLProcessor implements AutoCloseable {
 	 * If any filter is interested in an HTTP or HTTPS URL, the URL is redirected to the local HTTP server.
 	 * Otherwise, the URLRedirector determines whether the URL should be modified
 	 * and pointed to the customized authentication server.
-	 * WSS URLs go directly to the URLRedirector.
+	 * WS and WSS URLs go directly to the URLRedirector.
 	 *
 	 * @return the transformed URL, or empty if it doesn't need to be transformed
 	 */
 	public Optional<String> transformURL(String inputUrl) {
-		if (!inputUrl.regionMatches(true, 0, "http", 0, 4) && !inputUrl.regionMatches(true, 0, "wss", 0, 3)) {
+		if (!inputUrl.regionMatches(true, 0, "http", 0, 4) && !inputUrl.regionMatches(true, 0, "ws", 0, 2)) {
 			return Optional.empty();
 		}
 		Matcher matcher = URL_REGEX.matcher(inputUrl);
@@ -103,7 +109,7 @@ public class URLProcessor implements AutoCloseable {
 	}
 
 	private Optional<String> transform(String protocol, String domain, String path) {
-		if ("wss".equals(protocol)) {
+		if (isWebSocket(protocol)) {
 			return redirector.redirect(protocol, domain, path);
 		}
 		String host = host(domain);
@@ -154,18 +160,17 @@ public class URLProcessor implements AutoCloseable {
 					return debugApi.serve(session);
 				}
 
-				Matcher matcher = LOCAL_URL_REGEX.matcher(session.getRawUri());
+				Matcher matcher = LOCAL_URL_REGEX.matcher(session.getUri());
 				if (matcher.matches()) {
 					String protocol = matcher.group("protocol");
 					String domain = matcher.group("domain");
 					String host = host(domain);
-					String rawPath = matcher.group("path");
-					String decodedPath = session.getUri().substring(matcher.start("path"));
+					String path = matcher.group("path");
 					for (URLFilter filter : filters) {
 						if (filter.canHandle(host)) {
 							Optional<Response> result;
 							try {
-								result = filter.handle(urlProcessor, host, decodedPath, session);
+								result = filter.handle(urlProcessor, host, path, session);
 							} catch (Throwable e) {
 								log(WARNING, "An error occurred while processing request [" + session.getUri() + "]", e);
 								return Response.newFixedLength(Status.INTERNAL_ERROR, CONTENT_TYPE_TEXT, "Internal Server Error");
@@ -178,10 +183,14 @@ public class URLProcessor implements AutoCloseable {
 						}
 					}
 
-					String target = redirector.redirect(protocol, domain, rawPath)
-							.orElseGet(() -> protocol + "://" + domain + rawPath);
 					try {
+						String rawPath = new URI(null, null, path, null).toASCIIString();
+						String target = redirector.redirect(protocol, domain, rawPath)
+								.orElseGet(() -> protocol + "://" + domain + rawPath);
 						return reverseProxy(session, target);
+					} catch (URISyntaxException e) {
+						log(DEBUG, "Cannot re-encode path of [" + session.getUri() + "]", e);
+						return Response.newFixedLength(Status.BAD_REQUEST, CONTENT_TYPE_TEXT, "Bad Request");
 					} catch (IOException e) {
 						log(WARNING, "Reverse proxy error", e);
 						return Response.newFixedLength(Status.BAD_GATEWAY, CONTENT_TYPE_TEXT, "Bad Gateway");

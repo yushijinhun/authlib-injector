@@ -261,7 +261,7 @@ Mojang 之所以这么做，可能是为了防止用户多地同时登录（仅�
 
 ### 认证服务器
 
-`<service-base>` 由 [`serverRoutes`](#路由发现) 中 `authserver.mojang.com` 的条目确定，缺少有效条目时回退到 <code><a href="#api-地址指示ali">&lt;ALI&gt;</a>/authserver</code>。
+`<service-base>` 由 [`serverRoutes`](#路由发现) 中匹配 `https://authserver.mojang.com` 的条目确定，缺少有效条目时回退到 <code><a href="#api-地址指示ali">&lt;ALI&gt;</a>/authserver</code>。
 
 #### 登录
 `POST <service-base>/authenticate`
@@ -407,7 +407,7 @@ Mojang 之所以这么做，可能是为了防止用户多地同时登录（仅�
 
 ### 会话服务器
 
-`<service-base>` 由 [`serverRoutes`](#路由发现) 中 `sessionserver.mojang.com` 的条目确定，缺少有效条目时回退到 <code><a href="#api-地址指示ali">&lt;ALI&gt;</a>/sessionserver</code>。
+`<service-base>` 由 [`serverRoutes`](#路由发现) 中匹配 `https://sessionserver.mojang.com` 的条目确定，缺少有效条目时回退到 <code><a href="#api-地址指示ali">&lt;ALI&gt;</a>/sessionserver</code>。
 
 ![Minecraft 玩家进服原理](mc入服原理.svg?sanitize=true)
 
@@ -493,7 +493,7 @@ Mojang 之所以这么做，可能是为了防止用户多地同时登录（仅�
 
 ### 账户服务器
 
-`<service-base>` 由 [`serverRoutes`](#路由发现) 中 `api.mojang.com` 的条目确定，缺少有效条目时回退到 <code><a href="#api-地址指示ali">&lt;ALI&gt;</a>/api</code>。
+`<service-base>` 由 [`serverRoutes`](#路由发现) 中匹配 `https://api.mojang.com` 的条目确定，缺少有效条目时回退到 <code><a href="#api-地址指示ali">&lt;ALI&gt;</a>/api</code>。
 
 #### 按名称批量查询角色
 `POST <service-base>/profiles/minecraft`
@@ -560,7 +560,7 @@ DELETE <service-base>/user/profile/{uuid}/{textureType}
 
 ### Minecraft 服务
 
-`<service-base>` 由 [`serverRoutes`](#路由发现) 中 `api.minecraftservices.com` 的条目确定，缺少有效条目时回退到 <code><a href="#api-地址指示ali">&lt;ALI&gt;</a>/minecraftservices</code>。
+`<service-base>` 由 [`serverRoutes`](#路由发现) 中匹配 `https://api.minecraftservices.com` 的条目确定，缺少有效条目时回退到 <code><a href="#api-地址指示ali">&lt;ALI&gt;</a>/minecraftservices</code>。
 
 #### 玩家证书
 `POST <service-base>/player/certificates`
@@ -623,7 +623,7 @@ Minecraft 仅会从白名单中的域名下载材质。如果材质 URL 的域�
 * 特殊规则 `*` 匹配任意域名。当 `skinDomains` 包含该规则时，白名单被禁用，即允许从任意域名加载材质。
 
 #### 路由发现
-可选的 `serverRoutes` 对象将源主机名映射到服务基地址。
+可选的 `serverRoutes` 对象将源主机名（可附带协议和端口）映射到服务基地址。
 
 ##### 旧式发现
 HTTP 和 HTTPS 请求没有匹配的有效 `serverRoutes` 条目时，先去掉 [ALI](#api-地址指示ali) 末尾的斜杠，再拼接下表中的对应路径。
@@ -638,7 +638,7 @@ HTTP 和 HTTPS 请求没有匹配的有效 `serverRoutes` 条目时，先去掉 
 建议服务端保留这些路径以兼容旧版客户端。新服务必须通过 `serverRoutes` 指定路由。
 
 ##### 允许的域名
-键只能是以下主机名。
+每个键中的主机名必须是以下之一。
 
 * `api.mojang.com`
 * `authserver.mojang.com`
@@ -650,26 +650,43 @@ HTTP 和 HTTPS 请求没有匹配的有效 `serverRoutes` 条目时，先去掉 
 * `pc.realms.minecraft.net`
 * `www.minecraft.net`
 
-键为其他值的条目将被忽略。允许的域名列表将来可能变动。
+主机名为其他值的条目将被忽略。允许的域名列表将来可能变动。
 
 ##### 格式
-`serverRoutes` 是将源主机映射到替换目标的 JSON 对象。每个条目适用于该主机的 HTTP、HTTPS 和 WSS 请求，与请求路径无关。重复键的行为未定义，服务端不应输出重复键。
+`serverRoutes` 是将键映射到替换目标的 JSON 对象。
 
-每个键必须是[允许的域名](#允许的域名)之一，且仅包含主机名。匹配请求主机名时不区分大小写，并忽略请求端口。
+每个键的形式为 `[scheme://]host[:port]`，其中只有 `host` 是必需的。键不得包含路径，也不得以斜杠结尾。
+
+* `host` 必须是[允许的域名](#允许的域名)之一。
+* `scheme` 若存在，必须为 `http`、`https`、`ws` 或 `wss`，此时条目仅适用于该协议的请求。不含协议的键适用于使用上述任一协议的请求。
+* `port` 若存在，必须是 1 到 65535 之间且不含前导零的十进制数，此时条目仅适用于发往该端口的请求。若键含协议但不含端口，或请求未显式指定端口，则使用该协议的默认端口：`http` 和 `ws` 为 80，`https` 和 `wss` 为 443。既不含协议也不含端口的键适用于任意端口。
+
+键不区分大小写。`https://host` 与 `https://host:443` 是同一个键。重复键的行为未定义，服务端不应输出重复键。
+
+当多个条目都匹配同一请求时，客户端按以下顺序使用第一个匹配的条目：
+
+1. `scheme://host:port`，包括由协议确定默认端口的键
+2. `host:port`
+3. `host`
 
 每个值必须是形如 `//host[:port][/base-path]` 的网络路径引用或绝对 URL。端口和基础路径可省略。值不得以斜杠结尾，也不得包含用户信息、查询字符串或片段。
 
 对于 HTTP 和 HTTPS 请求，以 `//` 开头的目标继承解析后的 [ALI](#api-地址指示ali) 所用的协议。绝对 URL 保留自身的协议。
 
+WS 和 WSS 请求保留自身的协议，并使用目标的主机、端口和路径。当目标解析后的协议为 `http` 时，客户端可以对 WSS 请求改用 `ws`。
+
 解析后的目标即为[接口说明](#yggdrasil-api)中的 `<service-base>`。客户端在其后拼接原请求的路径，并保留查询字符串。
 
 以下示例假设 [ALI](#api-地址指示ali) 为 `http://example.com/api`。
 
-| 请求 URL | `serverRoutes` 中的替换目标 | 重写后的 URL |
-| --- | --- | --- |
-| `https://api.mojang.com/profiles/minecraft` | `//example.com/account` | `http://example.com/account/profiles/minecraft` |
-| `http://api.minecraftservices.com/publickeys` | `https://example.com/services` | `https://example.com/services/publickeys` |
-| `wss://signaling-afd.franchise.minecraft-services.net` | `//signaling.example.com` | `wss://signaling.example.com` |
+| 请求 URL | `serverRoutes` 中的键 | 替换目标 | 重写后的 URL |
+| --- | --- | --- | --- |
+| `https://api.mojang.com/profiles/minecraft` | `api.mojang.com` | `//example.com/account` | `http://example.com/account/profiles/minecraft` |
+| `http://api.minecraftservices.com/publickeys` | `api.minecraftservices.com` | `https://example.com/services` | `https://example.com/services/publickeys` |
+| `wss://signaling-afd.franchise.minecraft-services.net` | `signaling-afd.franchise.minecraft-services.net` | `//signaling.example.com` | `wss://signaling.example.com` |
+| `wss://sessionserver.mojang.com:1234/ws` | `wss://sessionserver.mojang.com:1234` | `//ws.example.com` | `wss://ws.example.com/ws` |
+| `ws://sessionserver.mojang.com/ws` | `ws://sessionserver.mojang.com` | `//ws.example.com` | `ws://ws.example.com/ws` |
+| `https://sessionserver.mojang.com:1234/ws` | `sessionserver.mojang.com` | `//session.example.com` | `http://session.example.com/ws` |
 
 客户端逐条忽略无效条目，并在适用时回退到[旧式发现](#旧式发现)。
 
@@ -727,7 +744,8 @@ HTTP 和 HTTPS 请求没有匹配的有效 `serverRoutes` 条目时，先去掉 
         "api.mojang.com": "https://account.example.com:8443",
         "api.minecraftservices.com": "//services.example.com/foo/bar",
         "discovery.minecraftservices.com": "//skin.example.com/api/discovery",
-        "signaling-afd.franchise.minecraft-services.net": "//signaling.example.com"
+        "signaling-afd.franchise.minecraft-services.net": "//signaling.example.com",
+        "wss://sessionserver.mojang.com:1234": "//ws.example.com"
     },
     "skinDomains": [
         "example.com",

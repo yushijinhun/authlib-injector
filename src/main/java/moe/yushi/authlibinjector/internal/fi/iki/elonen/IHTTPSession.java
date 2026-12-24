@@ -67,11 +67,6 @@ public interface IHTTPSession {
 	 */
 	String getUri();
 
-	/** The original path without percent decoding or query string. */
-	default String getRawUri() {
-		return getUri();
-	}
-
 	/**
 	 * @return raw query string, null if no query exists
 	 */

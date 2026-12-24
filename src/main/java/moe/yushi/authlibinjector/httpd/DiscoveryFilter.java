@@ -62,8 +62,11 @@ public class DiscoveryFilter implements URLFilter {
 			return Optional.empty();
 		}
 
+		// The local URI has the form /<protocol>/<domain><path>
+		String uri = session.getUri();
+		int split = uri.indexOf('/', 1);
 		String query = session.getQueryParameterString();
-		String url = "https://" + domain + path + (query == null ? "" : "?" + query);
+		String url = uri.substring(1, split) + ":/" + uri.substring(split) + (query == null ? "" : "?" + query);
 		Optional<String> upstream = urlProcessor.explicitRoute(url);
 		JSONObject live = new JSONObject();
 		if (upstream.isPresent()) {

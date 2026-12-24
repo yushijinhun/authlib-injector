@@ -27,15 +27,20 @@ import static java.util.stream.Collectors.toList;
 import static moe.yushi.authlibinjector.util.JsonUtils.asJsonArray;
 import static moe.yushi.authlibinjector.util.JsonUtils.asJsonObject;
 import static moe.yushi.authlibinjector.util.JsonUtils.parseJson;
+import static moe.yushi.authlibinjector.util.Logging.log;
+import static moe.yushi.authlibinjector.util.Logging.Level.WARNING;
 import java.io.UncheckedIOException;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.security.PublicKey;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import moe.yushi.authlibinjector.internal.org.json.simple.JSONObject;
 import moe.yushi.authlibinjector.util.JsonUtils;
 import moe.yushi.authlibinjector.util.KeyUtils;
@@ -73,36 +78,89 @@ public class APIMetadata {
 			"signaling-afd.franchise.minecraft-services.net", "mcoapi.minecraft.net",
 			"pc.realms.minecraft.net", "www.minecraft.net");
 
+	private static final Pattern ROUTE_KEY = Pattern.compile(
+			"(?:(?:https?|wss?)://)?(?<host>[^:/]+)(?::(?<port>[1-9][0-9]{0,4}))?", Pattern.CASE_INSENSITIVE);
+
 	private static Map<String, String> parseServerRoutes(Object value) {
 		if (!(value instanceof JSONObject)) {
 			return emptyMap();
 		}
 
 		Map<String, String> routes = new TreeMap<>();
-		for (String host : ROUTE_HOSTS) {
-			Object destination = ((JSONObject) value).get(host);
-			if (destination instanceof String && isValidDestination((String) destination)) {
-				routes.put(host, (String) destination);
+		((JSONObject) value).forEach((key, destination) -> {
+			String problem = validateKey(key);
+			if (problem == null) {
+				problem = destination instanceof String ? validateDestination((String) destination) : "destination is not a string";
 			}
-		}
+			if (problem == null) {
+				routes.put(normalizeKey(key), (String) destination);
+			} else {
+				log(WARNING, "Ignoring serverRoutes entry [" + key + "] => [" + destination + "]: " + problem);
+			}
+		});
 		return unmodifiableMap(routes);
 	}
 
-	private static boolean isValidDestination(String destination) {
+	private static String normalizeKey(String key) {
+		String normalized = key.toLowerCase(Locale.ROOT);
+		int schemeEnd = normalized.indexOf("://");
+		if (schemeEnd < 0 || normalized.lastIndexOf(':') > schemeEnd) {
+			return normalized;
+		}
+		return normalized + ":" + defaultPort(normalized.substring(0, schemeEnd));
+	}
+
+	public static int defaultPort(String scheme) {
+		return "http".equals(scheme) || "ws".equals(scheme) ? 80 : 443;
+	}
+
+	/** @return a description of what is wrong with the key, or null if it is valid */
+	private static String validateKey(String key) {
+		Matcher matcher = ROUTE_KEY.matcher(key);
+		if (!matcher.matches()) {
+			return "key must have the form [scheme://]host[:port], with scheme http, https, ws or wss, and port 1-65535 without leading zeros";
+		}
+		if (!ROUTE_HOSTS.contains(matcher.group("host").toLowerCase(Locale.ROOT))) {
+			return "host is not in the allowed domains";
+		}
+		String port = matcher.group("port");
+		if (port != null && Integer.parseInt(port) > 65535) {
+			return "invalid port";
+		}
+		return null;
+	}
+
+	/** @return a description of what is wrong with the destination, or null if it is valid */
+	private static String validateDestination(String destination) {
 		if (destination.endsWith("/")) {
-			return false;
+			return "must not end with a slash";
 		}
+		URI uri;
 		try {
-			URI uri = new URI(destination).parseServerAuthority();
-			String scheme = uri.getScheme();
-			return (scheme == null || "http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))
-					&& uri.getHost() != null && uri.getRawUserInfo() == null
-					&& uri.getRawQuery() == null && uri.getRawFragment() == null
-					&& !uri.getRawAuthority().endsWith(":")
-					&& uri.getPort() != 0 && uri.getPort() <= 65535;
+			uri = new URI(destination).parseServerAuthority();
 		} catch (URISyntaxException e) {
-			return false;
+			return "malformed URL: " + e.getMessage();
 		}
+		String scheme = uri.getScheme();
+		if (scheme != null && !"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme)) {
+			return "scheme must be http or https, or omitted";
+		}
+		if (uri.getHost() == null) {
+			return "missing host";
+		}
+		if (uri.getRawUserInfo() != null) {
+			return "must not contain user information";
+		}
+		if (uri.getRawQuery() != null) {
+			return "must not contain a query";
+		}
+		if (uri.getRawFragment() != null) {
+			return "must not contain a fragment";
+		}
+		if (uri.getRawAuthority().endsWith(":") || uri.getPort() == 0 || uri.getPort() > 65535) {
+			return "invalid port";
+		}
+		return null;
 	}
 
 	private final Map<String, String> serverRoutes;
