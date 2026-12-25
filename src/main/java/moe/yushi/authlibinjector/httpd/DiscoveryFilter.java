@@ -39,8 +39,6 @@ public class DiscoveryFilter implements URLFilter {
 
 	public static final JSONObject MOJANG_DISCOVERY_JSON;
 
-	private static final int TIMEOUT_MS = 5000;
-
 	static {
 		// Keep a bundled response in case Mojang moves an endpoint to a URL
 		// that the authlib-injector filters don't recognize.
@@ -83,8 +81,6 @@ public class DiscoveryFilter implements URLFilter {
 
 	private static JSONObject fetchDiscovery(String url) throws IOException {
 		HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
-		connection.setConnectTimeout(TIMEOUT_MS);
-		connection.setReadTimeout(TIMEOUT_MS);
 		try {
 			int status = connection.getResponseCode();
 			if (status < 200 || status >= 300) {
