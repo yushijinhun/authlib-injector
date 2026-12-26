@@ -156,11 +156,9 @@ public final class AuthlibInjector {
 				String ali = connection.getHeaderField("x-authlib-injector-api-location");
 				if (ali != null) {
 					URL absoluteAli = new URL(connection.getURL(), ali);
-					if (!urlEqualsIgnoreSlash(apiUrl, absoluteAli.toString())) {
+					if (!urlEqualsIgnoreSlash(connection.getURL().toString(), absoluteAli.toString())) {
 
-						// usually the URL that ALI points to is on the same host
-						// so the TCP connection can be reused
-						// we need to consume the response to make the connection reusable
+						// Drain the response so the next request can reuse the connection.
 						try (InputStream in = connection.getInputStream()) {
 							while (in.read() != -1)
 								;
@@ -168,13 +166,13 @@ public final class AuthlibInjector {
 						}
 
 						log(INFO, "Redirect to: " + absoluteAli);
-						apiUrl = absoluteAli.toString();
-						warnIfHttp(apiUrl);
+						warnIfHttp(absoluteAli.toString());
 						connection = (HttpURLConnection) absoluteAli.openConnection();
 					}
 				}
 
 				try (InputStream in = connection.getInputStream()) {
+					apiUrl = connection.getURL().toString();
 					metadataResponse = asString(asBytes(in));
 				}
 			} catch (IOException e) {
@@ -186,9 +184,7 @@ public final class AuthlibInjector {
 
 		log(DEBUG, "Metadata: " + metadataResponse);
 
-		if (!apiUrl.endsWith("/")) {
-			apiUrl += "/";
-		}
+		apiUrl = apiUrl.replaceFirst("/+$", "") + "/";
 
 		APIMetadata metadata;
 		try {
